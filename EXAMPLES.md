@@ -1,6 +1,6 @@
 # Examples
 
-Real-world code showing each principle. Each example is what coding agents commonly do (more complexity) versus the simpler move (less). The "complex" version is never *wrong* — it's a textbook pattern applied too early.
+Small examples showing each principle. Each example is what coding agents commonly do (more complexity) versus the simpler move (less). The "complex" version is never *wrong* — it's a textbook pattern applied too early.
 
 ---
 
@@ -10,7 +10,7 @@ Real-world code showing each principle. Each example is what coding agents commo
 
 **Request:** "Add retry to the fetch."
 
-**❌ More complexity (a new layer)**
+**More complexity (a new layer)**
 
 ```python
 class RetryPolicy:
@@ -30,20 +30,20 @@ class RetryingFetcher:
         ...
 ```
 
-**✅ Same capability, no new layer**
+**Same capability, no new layer**
 
 ```python
-def fetch(url, attempts=3):
-    for i in range(attempts):
+def fetch(url):
+    for i in range(3):
         try:
             return _get(url)
         except TransientError:
-            if i == attempts - 1:
+            if i == 2:
                 raise
             time.sleep(2 ** i)
 ```
 
-The policy object, the wrapper class, and the strategy seam are complexity you added to do one thing. If a second caller ever genuinely needs a different policy, *then* extract it — not before.
+The policy object, the wrapper class, and the strategy seam are complexity you added to do one thing. Keep the existing `fetch(url)` surface until a real caller needs a different retry count. If that caller appears, *then* extract the knob — not before.
 
 ---
 
@@ -51,7 +51,7 @@ The policy object, the wrapper class, and the strategy seam are complexity you a
 
 ### Example: the same fact in several places
 
-**❌ Three copies + a reconciler to pick between them**
+**Three copies + a reconciler to pick between them**
 
 ```python
 def price_with_tax_us(p):  return round(p * 1.07, 2)
@@ -65,7 +65,7 @@ def price_with_tax(p, region):
     raise ValueError(region)
 ```
 
-**✅ Collapse to one source of truth**
+**Collapse to one source of truth**
 
 ```python
 TAX = {"us": 0.07, "eu": 0.20, "jp": 0.10}
@@ -82,7 +82,7 @@ The win isn't the line count — it's that the **reconciler that picked the func
 
 ### Example: the parameter pile
 
-**❌ Wide interface (the boundary is wrong)**
+**Wide interface (the boundary is wrong)**
 
 ```python
 def send_email(to, subject, body, cc, bcc, reply_to, html, attachments, priority, retries):
@@ -91,22 +91,14 @@ def send_email(to, subject, body, cc, bcc, reply_to, html, attachments, priority
 # every caller: send_email(addr, subj, text, None, None, None, True, [], "normal", 3)
 ```
 
-**✅ Fix the boundary**
+**Fix the boundary**
 
 ```python
-@dataclass
-class Email:
-    to: str
-    subject: str
-    body: str
-    cc: list[str] = field(default_factory=list)
-    html: bool = True
-
-def send(email: Email, *, retries: int = 3):
+def send(email, *, retries=3):
     ...
 ```
 
-The five-argument smell told you `send_email` was carrying two concerns — *what to send* and *how to deliver it*. One well-shaped value for the message; delivery options live with the sender. Don't just sweep the args into `**kwargs` — that hides the width, it doesn't fix it.
+The wide-interface smell told you `send_email` was carrying two concerns — *what to send* and *how to deliver it*. Pass the message object the caller already has; do not invent a wrapper just to make the argument count look better. Don't sweep the args into `**kwargs` either — that hides the width, it doesn't fix it.
 
 ---
 
@@ -116,23 +108,23 @@ The five-argument smell told you `send_email` was carrying two concerns — *wha
 
 **Request:** "Store the user's plan from the billing API."
 
-**❌ Assume the response shape**
+**Assume the response shape**
 
 ```python
 resp = billing.get_subscription(uid)
 save_plan(uid, resp["plan"]["name"])   # KeyError in prod — it's actually resp["data"]["plan_id"]
 ```
 
-**✅ Look first, then code**
+**Look first, then code**
 
 ```python
 resp = billing.get_subscription(uid)
-print(resp)                 # see the ACTUAL value once:
+# observed once while debugging:
 # {'data': {'plan_id': 'pro', 'status': 'active'}}
 save_plan(uid, resp["data"]["plan_id"])
 ```
 
-One `print` of the real value beats an hour of reasoning about what the API "should" return. The same rule applies to "is this safe?" / "does this work?" — show the observed value, don't assert it. Nothing in the stack is magic; go look.
+One observed value beats an hour of reasoning about what the API "should" return. The same rule applies to "is this safe?" / "does this work?" — show the observed value, don't assert it. Nothing in the stack is magic; go look.
 
 ---
 
