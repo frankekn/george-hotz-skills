@@ -1,0 +1,30 @@
+{
+  "name": "george-hotz-skills",
+  "id": "george-hotz-skills",
+  "owner": {
+    "name": "frankekn"
+  },
+  "metadata": {
+    "description": "Radical-simplicity coding guidelines distilled from George Hotz's public philosophy",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "george-hotz-skills",
+      "source": "./",
+      "description": "Radical-simplicity coding guidelines: Complexity is the enemy, You have never refactored enough, Five arguments means your abstraction is wrong, Understand the whole stack",
+      "version": "1.0.0",
+      "author": {
+        "name": "frankekn"
+      },
+      "keywords": [
+        "guidelines",
+        "best-practices",
+        "coding",
+        "simplicity",
+        "geohot"
+      ],
+      "category": "workflow"
+    }
+  ]
+}
