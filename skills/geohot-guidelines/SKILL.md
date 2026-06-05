@@ -15,18 +15,18 @@ More capability at **equal or lower** complexity is the only real win. Adding a 
 - **Smell:** introducing a new manager/handler/factory/adapter to do one thing → stop, ask what to remove instead.
 
 ## 2. You have never refactored enough
-> *"Your code can get smaller, your code can get simpler, your ideas can be more elegant."* tinygrad runs on ~20 operators where PyTorch has thousands.
+> *"Your code can get smaller, your code can get simpler, your ideas can be more elegant."* tinygrad aims to express ML with roughly 25 low-level ops, compared with roughly 250 in XLA / PrimTorch.
 - **Delete-first:** before touching a subsystem, ask "can this not exist?" Collapse duplicated logic to one source of truth and delete the glue that kept the copies in sync. The best change is often a negative diff. LOC is debt, not output.
 - **Fence:** prove it's truly dead first (read the callsites); scope deletion to what the task touches, not adjacent code; never delete a real invariant (money, auth, data-integrity, lifecycle) to "simplify" — that's a bug.
 
-## 3. Five arguments means your abstraction is wrong
-> *"If you have a function with 5 arguments, you have a problem. Your abstractions are wrong."*
-- A wide interface is a **design** signal. Fix the boundary (split the responsibility, or pass one well-shaped value) — don't hide the width behind an options/`kwargs` bag.
+## 3. Wide interfaces mean your abstraction is wrong
+- A wide interface is a **design** signal. If a function is growing toward five arguments, treat the boundary as suspect. Fix the boundary (split the responsibility, or pass one well-shaped value) — don't hide the width behind an options/`kwargs` bag.
 
 ## 4. Understand the whole stack — nothing is magic
 > tinygrad as *"the RISC of the ML stack — extreme simplicity that allows anyone to understand it."*
 - Build the smallest runnable unit, **print/inspect its real inputs and outputs**, and check them against expectation before stacking more on top. The machine is not magic — look at the actual value; don't reason about what it "should" be.
 - Read the definition + the callsites before concluding. Don't assert code "works" or "is safe" without seeing it; don't cargo-cult a pattern you don't understand.
+- AI-generated code must be read and validated line by line; speed is not correctness.
 
 ## How to apply
 - About to add a layer/abstraction/flag → ask "what can I delete instead?"

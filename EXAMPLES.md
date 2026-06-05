@@ -78,7 +78,7 @@ The win isn't the line count — it's that the **reconciler that picked the func
 
 ---
 
-## 3. Five arguments means your abstraction is wrong
+## 3. Wide interfaces mean your abstraction is wrong
 
 ### Example: the parameter pile
 
@@ -142,7 +142,7 @@ One `print` of the real value beats an hour of reasoning about what the API "sho
 |-----------|--------------|----------|
 | Complexity is the enemy | New manager/wrapper/strategy to do one thing | Least machinery that works; extract only on the 2nd real caller |
 | You have never refactored enough | Same fact in N places + a reconciler | Collapse to one source of truth; delete the glue |
-| Five arguments | 6-arg function / options bag | Fix the boundary — split concerns or pass one value |
+| Wide interfaces | 6-arg function / options bag | Fix the boundary — split concerns or pass one value |
 | Understand the stack | Assume the API/return shape; assert "works" | Print the real value; read the callsites first |
 
 ## Key insight

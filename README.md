@@ -45,17 +45,15 @@ The goal is more capability at **equal or lower** complexity. Adding a feature b
 
 > *"You have never refactored enough. Your code can get smaller, your code can get simpler, your ideas can be more elegant."*
 
-tinygrad implements deep learning in **~20 operators** where PyTorch has thousands, in a codebase Hotz keeps deliberately tiny. Line count is a number you drive **down**.
+tinygrad aims to express machine learning with roughly **25 low-level ops**, compared with roughly 250 in XLA / PrimTorch, in a codebase Hotz keeps deliberately tiny. Line count is a number you drive **down**.
 
 - **Do:** delete-first — before touching a subsystem, ask "can this not exist?" Collapse duplicated logic to one source of truth. The best PR is often a negative diff.
 - **Don't:** treat lines of code as output. LOC is debt.
 - **Fence:** prove something is actually dead before deleting it (check the callers), and never delete a real invariant (money, auth, data-integrity) to "simplify" — that's a bug, not a cleanup.
 
-### 3. Five arguments means your abstraction is wrong
+### 3. Wide interfaces mean your abstraction is wrong
 
-> *"If you have a function with 5 arguments, you have a problem. Your abstractions are wrong."*
-
-Parameter sprawl is a **design** signal, not a styling nit. A wide interface is the symptom; the disease is the wrong boundary.
+Parameter sprawl is a **design** signal, not a styling nit. As a Hotz-style rule of thumb: if a function is growing toward five arguments, treat the boundary as suspect. A wide interface is the symptom; the disease is the wrong boundary.
 
 - **Do:** when an interface grows wide, redesign the boundary — split the responsibility, or pass one well-shaped value.
 - **Don't:** paper over it with an options/`**kwargs` bag so the count "looks" smaller.
@@ -68,6 +66,7 @@ Hotz builds things small enough that **one person can hold the whole stack in th
 
 - **Do:** build the smallest runnable unit, print/inspect its real inputs and outputs, and check them against expectation before stacking more on top. Read the definition and the callsites before concluding.
 - **Don't:** assume an API's behavior, cargo-cult a pattern you don't understand, or declare something "works" / "is safe" without seeing it.
+- **Agent rule:** AI-generated code must be read and validated line by line; speed is not correctness.
 
 ---
 
@@ -119,6 +118,7 @@ A community distillation of George Hotz's public statements. Sources:
 - [Commoditizing the Petaflop — George Hotz, Latent Space](https://www.latent.space/p/geohot)
 - [Lessons from George Hotz — Antoine Buteau](https://www.antoinebuteau.com/lessons-from-george-hotz/)
 - [George Hotz — Lex Fridman Podcast #387 (transcript)](https://lexfridman.com/george-hotz-3-transcript/)
+- [The Eternal Sloptember — George Hotz](https://geohot.github.io/blog/jekyll/update/2026/05/24/the-eternal-sloptember.html)
 - [geohot on GitHub](https://github.com/geohot) · [tinygrad](https://github.com/tinygrad/tinygrad)
 
 Quotes are attributed to public talks/interviews; paraphrases are marked as such. Inspired by the format of [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills).
