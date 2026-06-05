@@ -4,6 +4,8 @@
 >
 > For **Claude Code** (plugin / `CLAUDE.md`) and **Cursor** (`.cursor/rules`).
 
+English | [简体中文](./README.zh.md)
+
 **Unofficial.** Not affiliated with, authored by, or endorsed by George Hotz, tinygrad, or comma.ai. This is a student's humble distillation of his *public* statements (talks, interviews, tinygrad) — deepest respect to geohot; the work and the ideas are his, any misreading here is mine alone. Quotes are sourced in [Attribution](#attribution).
 
 ---
