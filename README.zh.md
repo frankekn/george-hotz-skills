@@ -2,7 +2,7 @@
 
 > 一套推动 AI 编码智能体走向**极致简洁**的技能与指南 —— 提炼自 George Hotz（`geohot`）公开表达的、关于复杂度、重构与"可被理解的代码"的理念，再翻译成编码智能体能够真正遵循的规则。
 >
-> 适用于 **Claude Code**（plugin / `CLAUDE.md`）与 **Cursor**（`.cursor/rules`）。
+> 适用于 **Codex**（`AGENTS.md`）、**Claude Code**（plugin / `CLAUDE.md`）与 **Cursor**（`.cursor/rules`）。
 
 [English](./README.md) | 简体中文
 
@@ -51,19 +51,15 @@
 >
 > （你重构得永远不够。你的代码可以更小、可以更简单，你的想法可以更优雅。）
 
-tinygrad 用约 **20 个算子**实现深度学习，而 PyTorch 有上千个；Hotz 刻意把代码库保持得极小。代码行数，是一个你要往**下**压的数字。
+tinygrad 试图用约 **25 个低层算子**表达机器学习，相比之下 XLA / PrimTorch 约有 250 个；Hotz 刻意把代码库保持得极小。代码行数，是一个你要往**下**压的数字。
 
 - **要：** 删除优先 —— 在动一个子系统之前，先问"它能不能根本不存在？"把重复逻辑收敛到单一事实来源。最好的 PR 往往是负数 diff。
 - **不要：** 把代码行数当成产出。LOC 是债务。
 - **护栏：** 删之前先证明它确实已死（检查调用方）；永远不要为了"简化"而删掉真正的不变量（金钱、鉴权、数据完整性）—— 那是 bug，不是清理。
 
-### 3. 五个参数说明你的抽象错了
+### 3. 宽接口说明你的抽象错了
 
-> *"If you have a function with 5 arguments, you have a problem. Your abstractions are wrong."*
->
-> （如果你的函数有 5 个参数，你就有问题了。你的抽象错了。）
-
-参数膨胀是**设计**信号，不是格式上的小毛病。宽接口是症状；病根是边界划错了。
+参数膨胀是**设计**信号，不是格式上的小毛病。作为一种 Hotz 风格的经验法则：如果一个函数快长到五个参数，就该怀疑边界划错了。宽接口是症状；病根是边界划错了。
 
 - **要：** 当接口变宽时，重新设计边界 —— 拆分职责，或传入一个形状良好的值。
 - **不要：** 用一个 options/`**kwargs` 包把它盖住，让参数个数"看起来"变少。
@@ -78,10 +74,19 @@ Hotz 把东西做得足够小，小到**一个人可以把整个技术栈装进�
 
 - **要：** 先构建最小的可运行单元，打印/检查它真实的输入与输出，对照预期核实，然后再往上叠。下结论前，先读定义和调用点。
 - **不要：** 假设某个 API 的行为、盲目照搬你并不理解的模式，或者在没亲眼看到之前就宣称"能用"/"安全"。
+- **智能体规则：** AI 生成的代码必须逐行阅读和验证；速度不等于正确性。
 
 ---
 
 ## 安装
+
+### Codex
+
+把 [`AGENTS.md`](AGENTS.md) 复制到你的仓库根目录（或合并到已有的文件）。Codex 会把它作为仓库指令加载。
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/frankekn/george-hotz-skills/main/AGENTS.md >> AGENTS.md
+```
 
 ### Claude Code —— 按项目（最简单）
 
@@ -129,6 +134,7 @@ Karpathy 的指南是"编码前先思考"。Hotz 的更锋利、更"物理"：**
 - [Commoditizing the Petaflop — George Hotz, Latent Space](https://www.latent.space/p/geohot)
 - [Lessons from George Hotz — Antoine Buteau](https://www.antoinebuteau.com/lessons-from-george-hotz/)
 - [George Hotz — Lex Fridman Podcast #387（文字稿）](https://lexfridman.com/george-hotz-3-transcript/)
+- [The Eternal Sloptember — George Hotz](https://geohot.github.io/blog/jekyll/update/2026/05/24/the-eternal-sloptember.html)
 - [geohot 的 GitHub](https://github.com/geohot) · [tinygrad](https://github.com/tinygrad/tinygrad)
 
 引用均出自公开演讲 / 访谈；转述部分已标明。格式受 [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) 启发。

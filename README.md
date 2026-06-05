@@ -2,7 +2,7 @@
 
 > Skills + guidelines that push an AI coding agent toward **radical simplicity** — distilled from George Hotz's (`geohot`) publicly-stated philosophy on complexity, refactoring, and understandable code, then translated into rules a coding agent can actually follow.
 >
-> For **Claude Code** (plugin / `CLAUDE.md`) and **Cursor** (`.cursor/rules`).
+> For **Codex** (`AGENTS.md`), **Claude Code** (plugin / `CLAUDE.md`), and **Cursor** (`.cursor/rules`).
 
 English | [简体中文](./README.zh.md)
 
@@ -71,6 +71,14 @@ Hotz builds things small enough that **one person can hold the whole stack in th
 ---
 
 ## Install
+
+### Codex
+
+Copy [`AGENTS.md`](AGENTS.md) into your repo root (or merge it with an existing one). Codex loads it as repository instructions.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/frankekn/george-hotz-skills/main/AGENTS.md >> AGENTS.md
+```
 
 ### Claude Code — per-project (simplest)
 
