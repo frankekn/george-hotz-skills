@@ -1,11 +1,11 @@
 {
   "name": "george-hotz-skills",
-  "description": "Radical-simplicity coding guidelines distilled from George Hotz's public philosophy: complexity is the enemy, you have never refactored enough, narrow interfaces, understand the whole stack.",
-  "version": "1.0.0",
+  "description": "Executable complexity gates and measurement-first delete-first review workflows, distilled from how George Hotz actually runs tinygrad and custom_mec.",
+  "version": "2.0.0",
   "author": {
     "name": "frankekn"
   },
   "license": "MIT",
-  "keywords": ["guidelines", "best-practices", "coding", "simplicity", "refactoring", "geohot"],
+  "keywords": ["guidelines", "complexity-gates", "simplicity", "refactoring", "harness", "geohot", "tinygrad"],
   "skills": ["./skills/geohot-guidelines"]
 }

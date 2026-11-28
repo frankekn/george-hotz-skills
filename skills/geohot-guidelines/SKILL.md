@@ -1,38 +1,65 @@
 ---
 name: geohot-guidelines
-description: George Hotz–inspired radical-simplicity rules for coding. Load when refactoring, simplifying, or reviewing code; when a change is growing a new layer / abstraction / config flag / adapter; when a function is sprouting many parameters; or when you're about to assert code "works" without looking. Complexity is the enemy — remove before you add. Unofficial; distilled from George Hotz's public statements.
+description: Install mechanical complexity gates (LOC/token budgets, narrow-API boundary tests, parity/invariant checks, minimal AGENTS.md) or run a measurement-first delete-first diff review and refactor. Use when tightening a repo's agent feedback loop, auditing or trimming AGENTS.md/CLAUDE.md, adding complexity or architecture tests, or reviewing or simplifying a branch or PR.
 ---
 
-# geohot guidelines — radical simplicity
+# geohot-guidelines
 
-Distilled from George Hotz's public philosophy. The reflex these rules install: **the enemy is complexity, and the move is almost always to remove, not add.** Use on any non-trivial implementation, refactor, or review — not on one-liners.
+Enforce simplicity through **executable gates and observed output**, not prose slogans. Every run measures first, removes unneeded machinery before adding new layers, and proves claims with real command output.
 
-> *"You can always make your software do more. The magic is when you can make your software do more without adding complexity — because complex things eventually collapse under their own weight."*
+Choose the mode matching the request:
+- **Mode A (Harness Setup):** install mechanical complexity gates, add observability/parity checks, or trim `AGENTS.md` / `CLAUDE.md` to operational facts. Read [`references/gates.md`](references/gates.md).
+- **Mode B (Delete-First Review & Refactor):** review a branch/PR diff, simplify existing code, or collapse abstractions/interfaces. Consult [`references/examples.md`](references/examples.md) for borderline calls.
 
-## 1. Complexity is the enemy
-More capability at **equal or lower** complexity is the only real win. Adding a feature by adding a layer is a loss.
-- Solve the actual request with the least machinery that works; no speculative abstraction, configurability, or future-proofing unless asked.
-- **Smell:** introducing a new manager/handler/factory/adapter to do one thing → stop, ask what to remove instead.
+## Measurement command
 
-## 2. You have never refactored enough
-> *"Your code can get smaller, your code can get simpler, your ideas can be more elegant."* tinygrad aims to express ML with roughly 25 low-level ops, compared with roughly 250 in XLA / PrimTorch.
-- **Delete-first:** before touching a subsystem, ask "can this not exist?" Collapse duplicated logic to one source of truth and delete the glue that kept the copies in sync. The best change is often a negative diff. LOC is debt, not output.
-- **Fence:** prove it's truly dead first (read the callsites); scope deletion to what the task touches, not adjacent code; never delete a real invariant (money, auth, data-integrity, lifecycle) to "simplify" — that's a bug.
+Run the bundled counter (zero external dependencies) from this skill's directory:
 
-## 3. Wide interfaces mean your abstraction is wrong
-- A wide interface is a **design** signal. If a function is growing toward five arguments, treat the boundary as suspect. Fix the boundary (split the responsibility, or pass one well-shaped value) — don't hide the width behind an options/`kwargs` bag.
+```bash
+python3 <skill_dir>/scripts/sz.py --root <src_dir> --wide-args 5
+python3 <skill_dir>/scripts/sz.py --diff <base_ref> --wide-args 5
+```
 
-## 4. Understand the whole stack — nothing is magic
-> tinygrad as *"the RISC of the ML stack — extreme simplicity that allows anyone to understand it."*
-- Build the smallest runnable unit, **print/inspect its real inputs and outputs**, and check them against expectation before stacking more on top. The machine is not magic — look at the actual value; don't reason about what it "should" be.
-- Read the definition + the callsites before concluding. Don't assert code "works" or "is safe" without seeing it; don't cargo-cult a pattern you don't understand.
-- AI-generated code must be read and validated line by line; speed is not correctness.
-
-## How to apply
-- About to add a layer/abstraction/flag → ask "what can I delete instead?"
-- Function growing past ~4 args → redesign the boundary, don't add the arg.
-- Tempted to say "this works" → show the printed/observed value that proves it.
-- Refactor target → smaller and simpler is the goal; a negative diff is a good diff.
+If `<skill_dir>/scripts/sz.py` is not present (single-file install), fall back to `git diff --stat <base_ref>` plus a quick AST/grep scan for functions with `>= 5` parameters.
 
 ---
-*Unofficial. Not affiliated with or endorsed by George Hotz. See the repo README for sourced quotes.*
+
+## Mode A: Harness Setup
+
+1. **Measure the current feedback loop.** Run the repo's existing test, typecheck, and lint commands; record exact commands and runtime. Run `sz.py --root <src_dir> --wide-args 5` to establish effective LOC, tokens/line, and wide-interface baselines.
+   - *Done when:* baseline LOC, wide-interface count, and timed verification commands come from real runs.
+2. **Pick only missing, high-leverage gates.** Select from [`references/gates.md`](references/gates.md) based on observed repo risks:
+   - **LOC / size budget:** add `sz.py --max-lines` or a build-size check when core modules drift upward.
+   - **Narrow-API & purity test:** add an AST or static import/export test when modules leak internals or cross boundaries.
+   - **Differential parity / static invariant gate:** add a reference-vs-replacement state check with explicit `EXEMPT` entries, or a build-time invariant scan for recurring bug classes.
+   - **Scriptable observability:** expose a CLI/JSON trace or `DEBUG` switch when debugging relies on guessing.
+   - *Done when:* each chosen gate maps to an observed risk in the repo rather than speculative boilerplate.
+3. **Implement and prove red-to-green.** Add the gate to the normal test or CI entrypoint, confirm it fails on a deliberate violation (via a unit test of the gate or a temporary check), and confirm it passes cleanly on head.
+   - *Done when:* every new gate runs inside the standard verification command and passes on head.
+4. **Trim `AGENTS.md` / `CLAUDE.md` to operational facts.** Delete philosophy essays and style rules already enforced by linters/formatters. Keep only: (a) fastest test, typecheck, lint, and gate commands, (b) pointers to real debug/observability docs or CLIs, and (c) concrete environment footguns proven by past incidents.
+   - *Done when:* every remaining line runs a command, points to a real file/tool, or prevents a documented failure mode.
+
+---
+
+## Mode B: Delete-First Review & Refactor
+
+1. **Measure before judging.** Run `sz.py --diff <base_ref> --wide-args 5` (or `--root <dir>` for existing code). Record net effective LOC delta, tokens/line shifts, newly added files/classes/flags, and every function with `>= 5` parameters.
+   - *Done when:* the file-level delta table and wide-interface list come from command output.
+2. **Audit every addition against callers and invariants.** For each new layer (manager/handler/factory/adapter/config flag), duplicated source of truth + reconciler, or wide interface:
+   - Search callers across the repo with `rg` before deleting or collapsing.
+   - **Inline or delete** single-caller abstractions unless they guard a named invariant (auth, money, data integrity, lifecycle, IO boundary, or public API compatibility).
+   - **Collapse** duplicated logic + dispatcher into one source of truth while preserving exact error types and edge-case semantics.
+   - **Fix wide boundaries** (`>= 5` args) by splitting responsibilities or passing an existing domain value; keep width visible rather than sweeping arguments into an untyped options/`**kwargs` bag.
+   - *Done when:* every kept abstraction has either `>= 2` real callers or a named invariant, and every deletion has zero dangling callers.
+3. **Prove behavior with observed values.** Run the smallest real test or repro against the modified code and inspect actual inputs/outputs instead of inferring from reading.
+   - *Done when:* every correctness or safety claim is backed by command output on the current head, or explicitly marked unverified with the blocker.
+4. **Promote recurring leaks into a gate.** If the review exposed a repeatable failure mode (boundary leak, line bloat, silent assumption), propose or install a Mode A mechanical gate rather than adding prose rules.
+
+---
+
+## Required Output
+
+End every run with three short blocks:
+1. **Measured delta:** exact `sz.py` totals / net diff and flagged wide-interface count.
+2. **Decisions:** what was deleted, collapsed, or gated, plus the caller count or named invariant for any kept abstraction.
+3. **Verification:** exact commands run and observed results (or explicit unverified items with blockers).

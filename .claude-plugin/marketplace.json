@@ -4,24 +4,26 @@
     "name": "frankekn"
   },
   "metadata": {
-    "description": "Radical-simplicity coding guidelines distilled from George Hotz's public philosophy",
-    "version": "1.0.0"
+    "description": "Executable complexity gates and measurement-first delete-first review workflows, distilled from how George Hotz actually runs tinygrad and custom_mec.",
+    "version": "2.0.0"
   },
   "plugins": [
     {
       "name": "george-hotz-skills",
       "source": "./",
-      "description": "Radical-simplicity coding guidelines: Complexity is the enemy, You have never refactored enough, Five arguments means your abstraction is wrong, Understand the whole stack",
-      "version": "1.0.0",
+      "description": "Executable complexity gates and measurement-first delete-first review workflows, distilled from how George Hotz actually runs tinygrad and custom_mec.",
+      "version": "2.0.0",
       "author": {
         "name": "frankekn"
       },
       "keywords": [
         "guidelines",
-        "best-practices",
-        "coding",
+        "complexity-gates",
         "simplicity",
-        "geohot"
+        "refactoring",
+        "harness",
+        "geohot",
+        "tinygrad"
       ],
       "category": "workflow"
     }

@@ -1,46 +1,14 @@
 ---
-description: Radical-simplicity coding guidelines distilled from George Hotz's public philosophy. Use when writing, reviewing, refactoring, or porting code — to remove before adding, collapse duplication, keep interfaces narrow, and look at what code actually does instead of assuming.
+description: Operational simplicity checks — measure before adding, justify every new layer by caller count or named invariant, verify with observed output, and promote recurring leaks into automated gates.
 alwaysApply: true
 ---
 
-# Geohot behavioral guidelines
+# Geohot operational checks
 
-Radical-simplicity guidelines distilled from George Hotz's public philosophy. The reflex: **complexity is the enemy — remove before you add.** Merge with project-specific instructions as needed.
+Enforce simplicity with measurements and tests, not slogans. For full harness setup (LOC budget, AST boundary tests, parity checks, `AGENTS.md` trimming) or diff review workflows, use `skills/geohot-guidelines/SKILL.md`.
 
-**Tradeoff:** these bias toward deletion and narrow interfaces over speed and extensibility. For trivial tasks, use judgment. Never delete a real invariant (money, auth, data-integrity, lifecycle) to "simplify" — that's a bug, not a cleanup.
-
-## 1. Complexity is the enemy
-
-**More capability at equal or lower complexity is the only real win.** Adding a feature by adding a layer is a loss.
-
-- Solve the actual request with the least machinery that works.
-- No speculative abstractions, configurability, or future-proofing nobody asked for.
-- Smell: a new manager/handler/factory/adapter to do one thing → stop, ask what to remove instead.
-
-## 2. You have never refactored enough
-
-**Line count is a number you drive down. The best change is often a negative diff.**
-
-- Delete-first: before touching a subsystem, ask "can this not exist?"
-- Collapse duplicated logic to one source of truth; delete the glue that synced the copies.
-- Prove something is dead before deleting it (check the callers). LOC is debt, not output.
-
-## 3. Wide interfaces mean your abstraction is wrong
-
-**A wide interface is a design signal, not a styling nit.**
-
-- When an interface grows wide, especially toward five arguments, fix the boundary — split the responsibility, or pass one well-shaped value.
-- Don't paper over it with an options/`**kwargs` bag so the count "looks" smaller.
-
-## 4. Understand the whole stack — nothing is magic
-
-**Don't reason about what code "should" do — look at what it does.**
-
-- Build the smallest runnable unit, print/inspect its real inputs and outputs, check against expectation, then stack more on top.
-- Read the definition and the callsites before concluding.
-- Don't declare code "works" or "is safe" without seeing it; don't cargo-cult a pattern you don't understand.
-- AI-generated code must be read and validated line by line; speed is not correctness.
-
----
-
-**These guidelines are working if:** diffs trend smaller, the agent proposes deleting/collapsing before adding, interfaces stay narrow, and claims come with an observed value instead of "this should work."
+- **Measure first:** check changed LOC and existing callers (`rg`) before adding new files, classes, flags, or abstractions.
+- **Justify every layer:** inline or delete single-caller wrappers unless they protect a named invariant (auth, money, data integrity, lifecycle, IO boundary, or public API compatibility).
+- **Keep boundaries honest:** when a function grows to `>= 5` parameters, split concerns or pass an existing domain value — do not sweep arguments into an untyped options/`**kwargs` bag.
+- **Prove with output:** run the narrowest real test/repro command and cite observed values; never claim code "works" or "is safe" from reading alone.
+- **Gate recurring leaks:** turn repeat complexity or boundary bugs into a fast test, linter rule, or size budget instead of adding prose reminders.

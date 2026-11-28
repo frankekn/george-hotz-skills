@@ -1,135 +1,128 @@
-# George Hotz–Inspired Coding Guidelines
+# George Hotz–Inspired Coding Skills & Complexity Gates
 
-> Skills + guidelines that push an AI coding agent toward **radical simplicity** — distilled from George Hotz's (`geohot`) publicly-stated philosophy on complexity, refactoring, and understandable code, then translated into rules a coding agent can actually follow.
+> Executable complexity gates and measurement-first, delete-first review workflows for coding agents — distilled from how George Hotz (`geohot`) actually runs [`tinygrad`](https://github.com/tinygrad/tinygrad) and [`custom_mec_public`](https://github.com/tinygrad/custom_mec_public), not just his talks.
 >
-> For **Codex** (`AGENTS.md`), **Claude Code** (plugin / `CLAUDE.md`), and **Cursor** (`.cursor/rules`).
+> For **Claude Code**, **Codex**, **Cursor**, and any Agent Skills–compatible harness.
 
 English | [简体中文](./README.zh.md)
 
-**Unofficial.** Not affiliated with, authored by, or endorsed by George Hotz, tinygrad, or comma.ai. This is a student's humble distillation of his *public* statements (talks, interviews, tinygrad) — deepest respect to geohot; the work and the ideas are his, any misreading here is mine alone. Quotes are sourced in [Attribution](#attribution).
+**Unofficial.** Not affiliated with, authored by, or endorsed by George Hotz, tinygrad, or comma.ai.
 
 ---
 
-## The problem
+## Why prose guidelines fail (evidence from `tinygrad`)
 
-Coding agents have a strong, repeatable bias toward **complexity**:
+Prompting an agent with "keep code simple" or "avoid over-abstraction" barely moves its behavior. George Hotz tested that himself in `tinygrad/AGENTS.md`:
 
-- they add a layer, an abstraction, a config flag, an adapter — when the answer was to delete something;
-- they grow functions wide (options bags, 5+ parameters) instead of fixing the design;
-- they *assume* behavior and generate a confident blob instead of looking at what the code actually does;
-- they treat the existing structure as sacred and pile on top of it.
+- **2025-05-20 (`9389edf`):** added a philosophy-style `AGENTS.md` (*"focused on beauty and minimalism. Every line must earn its keep... 10 lines can have the impact of 1000"*).
+- **2026-02-14 (`e8bd432`):** deleted that philosophy `AGENTS.md` entirely.
+- **2026-07-08 (`fdffc6c`) onward:** rebuilt `tinygrad/AGENTS.md` as 6 lines of concrete commands (`pytest -n12`, `mypy`, `ruff`), a pointer to `tinygrad/viz/README.md`, and two real environment footguns — zero slogans.
+- Meanwhile [`tinygrad/custom_mec_public`](https://github.com/tinygrad/custom_mec_public) has **no `AGENTS.md` at all**.
 
-Left alone, the diff only ever grows. Hotz's whole career is the opposite reflex.
+What actually enforces simplicity across both repositories is **mechanical gates + fast observability**:
 
-## The solution
-
-Four principles, each a direct translation of something Hotz actually says, into a rule an agent can act on.
-
-> *"I'm trying to build something that manages complexity. You can always make your software do more. The magic is when you can make your software do more **without adding complexity** — because complex things eventually collapse under their own weight."* — George Hotz
+| Principle | How `tinygrad` / `custom_mec_public` actually enforce it |
+|---|---|
+| Complexity & LOC budget | [`sz.py`](https://github.com/tinygrad/tinygrad/blob/master/sz.py) + CI `MAX_LINE_COUNT` + per-PR [`szdiff.yml`](https://github.com/tinygrad/tinygrad/blob/master/.github/workflows/szdiff.yml); `custom_mec`'s [`fw/derive_runs.py`](https://github.com/tinygrad/custom_mec_public/blob/master/fw/derive_runs.py) (`DERIVE_BUDGET` fails the build). |
+| Narrow interfaces & purity | [`slopkernels/test/test_slopkernels.py`](https://github.com/tinygrad/tinygrad/blob/master/slopkernels/test/test_slopkernels.py) (`test_narrow_api_and_purity_boundary`) parses the AST to lock `__all__`, forbid cross-layer imports, and verify the single caller. |
+| Observe, never guess | [`tinygrad/viz/README.md`](https://github.com/tinygrad/tinygrad/blob/master/tinygrad/viz/README.md) (`VIZ=1`, `viz.cli --json`, `DEBUG=3..7`), `process-replay`, and `custom_mec`'s 15s Unicorn differential parity suite ([`test/test_parity.py`](https://github.com/tinygrad/custom_mec_public/blob/master/test/test_parity.py)) with explicit `EXEMPT` ledgers. |
+| Minimal agent instructions | Style lives in `ruff`/`mypy`; `AGENTS.md` only holds fast verification commands, debug tool entrypoints, and proven footguns. |
 
 ---
 
-## The four principles in detail
+## What this skill does
 
-### 1. Complexity is the enemy
+Instead of pasting philosophy paragraphs into every repo, [`skills/geohot-guidelines/SKILL.md`](skills/geohot-guidelines/SKILL.md) runs two concrete workflows backed by a bundled zero-dependency measurement tool ([`scripts/sz.py`](skills/geohot-guidelines/scripts/sz.py)) and gate templates ([`references/gates.md`](skills/geohot-guidelines/references/gates.md), [`references/examples.md`](skills/geohot-guidelines/references/examples.md)):
 
-> *"Complex things eventually collapse under their own weight."*
+1. **Mode A — Harness Setup:**
+   - Times existing test/typecheck/lint commands and baselines effective LOC, tokens/line, and wide functions (`>= 5` args).
+   - Installs only the missing high-leverage gates that match observed risks (LOC/size budget, AST/static boundary test, differential parity with explicit `EXEMPT` entries, or build-time static invariant check) and verifies each gate fails red on a violation.
+   - Trims `AGENTS.md` / `CLAUDE.md` down to executable commands, debug entrypoints, and concrete footguns.
+2. **Mode B — Delete-First Review & Refactor:**
+   - Runs `sz.py --diff <base>` and `--wide-args 5` before judging prose.
+   - Audits every new layer/flag/wrapper against `rg` caller counts: deletes or inlines single-caller abstractions unless they guard a named invariant, collapses duplicated truth without drifting error types, and fixes wide boundaries without hiding them in an options/`**kwargs` bag.
+   - Requires observed command output for behavior claims, and promotes recurring leaks into a Mode A gate.
 
-The goal is more capability at **equal or lower** complexity. Adding a feature by adding a layer is a loss, not a win.
+---
 
-- **Do:** solve the actual request with the least machinery that works.
-- **Don't:** add speculative abstractions, configurability, plugin points, or "future-proofing" nobody asked for.
-- **Smell:** if your plan introduces a new manager/handler/factory/adapter to do one thing, stop and ask what you can remove instead.
+## Layout
 
-### 2. You have never refactored enough
-
-> *"You have never refactored enough. Your code can get smaller, your code can get simpler, your ideas can be more elegant."*
-
-tinygrad aims to express machine learning with roughly **25 low-level ops**, compared with roughly 250 in XLA / PrimTorch, in a codebase Hotz keeps deliberately tiny. Line count is a number you drive **down**.
-
-- **Do:** delete-first — before touching a subsystem, ask "can this not exist?" Collapse duplicated logic to one source of truth. The best PR is often a negative diff.
-- **Don't:** treat lines of code as output. LOC is debt.
-- **Fence:** prove something is actually dead before deleting it (check the callers), and never delete a real invariant (money, auth, data-integrity) to "simplify" — that's a bug, not a cleanup.
-
-### 3. Wide interfaces mean your abstraction is wrong
-
-Parameter sprawl is a **design** signal, not a styling nit. As a Hotz-style rule of thumb: if a function is growing toward five arguments, treat the boundary as suspect. A wide interface is the symptom; the disease is the wrong boundary.
-
-- **Do:** when an interface grows wide, redesign the boundary — split the responsibility, or pass one well-shaped value.
-- **Don't:** paper over it with an options/`**kwargs` bag so the count "looks" smaller.
-
-### 4. Understand the whole stack — nothing is magic
-
-> tinygrad as *"the RISC of the machine learning stack — extreme simplicity that allows anyone to understand it."*
-
-Hotz builds things small enough that **one person can hold the whole stack in their head**. For an agent, that means: don't reason about what code "should" do — go look at what it *does*.
-
-- **Do:** build the smallest runnable unit, print/inspect its real inputs and outputs, and check them against expectation before stacking more on top. Read the definition and the callsites before concluding.
-- **Don't:** assume an API's behavior, cargo-cult a pattern you don't understand, or declare something "works" / "is safe" without seeing it.
-- **Agent rule:** AI-generated code must be read and validated line by line; speed is not correctness.
+```
+skills/geohot-guidelines/
+  SKILL.md                 # two executable modes + required output contract
+  scripts/sz.py            # zero-dep effective LOC, tok/line, git diff budget, wide-arg scanner
+  references/gates.md      # 5 concrete gate patterns from tinygrad & custom_mec_public
+  references/examples.md   # before/after refactoring calls (semantics-verified)
+.cursor/rules/
+  geohot-guidelines.mdc    # concise operational checks for Cursor
+.claude-plugin/            # Claude Code plugin & marketplace manifests
+AGENTS.md                  # this repo's own 4-line operational AGENTS.md
+tests/test_repo.py         # zero-dep unittest suite validating sz.py, links, manifests, examples
+```
 
 ---
 
 ## Install
 
-### Codex
+Install the full `skills/geohot-guidelines/` directory so `scripts/sz.py` and `references/` are available alongside `SKILL.md`.
 
-Copy [`AGENTS.md`](AGENTS.md) into your repo root (or merge it with an existing one). Codex loads it as repository instructions.
+### Claude Code (plugin)
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/frankekn/george-hotz-skills/main/AGENTS.md >> AGENTS.md
-```
+Add this repository as a marketplace/plugin source in Claude Code; [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) registers `./skills/geohot-guidelines`.
 
-### Claude Code — per-project (simplest)
-
-Copy [`CLAUDE.md`](CLAUDE.md) into your repo root (or append it to an existing one). Claude Code loads it automatically.
+Or install directly into your personal skills directory:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/frankekn/george-hotz-skills/main/CLAUDE.md >> CLAUDE.md
+git clone --depth 1 https://github.com/frankekn/george-hotz-skills.git /path/to/george-hotz-skills
+mkdir -p ~/.claude/skills
+ln -s /path/to/george-hotz-skills/skills/geohot-guidelines ~/.claude/skills/geohot-guidelines
 ```
 
-### Claude Code — as a Skill (loads on demand)
+### Codex / Agent Skills
 
-Drop the skill into your personal skills directory so it loads only when a task is about refactoring, simplification, or fighting complexity:
-
-```bash
-mkdir -p ~/.claude/skills/geohot-guidelines
-curl -fsSL https://raw.githubusercontent.com/frankekn/george-hotz-skills/main/skills/geohot-guidelines/SKILL.md \
-  -o ~/.claude/skills/geohot-guidelines/SKILL.md
-```
+Symlink or copy `skills/geohot-guidelines/` into your skills directory (for example `~/.agents/skills/geohot-guidelines` or `~/.codex/skills/geohot-guidelines`).
 
 ### Cursor
 
-Copy [`.cursor/rules/geohot-guidelines.mdc`](.cursor/rules/geohot-guidelines.mdc) into your project's `.cursor/rules/`.
+- **Skill (recommended):** symlink or copy `skills/geohot-guidelines/` into `~/.cursor/skills/geohot-guidelines`.
+- **Project rule:** copy [`.cursor/rules/geohot-guidelines.mdc`](.cursor/rules/geohot-guidelines.mdc) into your project's `.cursor/rules/`.
+
+### Standalone `sz.py` CLI
+
+```bash
+# Baseline effective LOC, token density, and >=5-arg functions
+python3 skills/geohot-guidelines/scripts/sz.py --root src --wide-args 5
+
+# Enforce a hard CI line ceiling
+python3 skills/geohot-guidelines/scripts/sz.py --root src --max-lines 2500
+
+# Measure a branch diff against main (and fail if net diff > 0)
+python3 skills/geohot-guidelines/scripts/sz.py --root src --diff main --wide-args 5 --max-diff 0
+```
+
+Supports `.py`, `.c`, `.h`, `.cc`, `.cpp`, `.hpp`, `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs`, `.go`, and `.rs` with zero third-party packages.
 
 ---
 
-## Key insight
+## Verify this repo
 
-The Karpathy guidance is "think before you code." Hotz's is sharper and more physical: **the enemy is complexity, and the move is almost always to remove, not add.** An agent that internalizes "you have never refactored enough" produces smaller diffs, tighter interfaces, and code a human can actually keep.
+This repository enforces its own rules via `unittest` and `sz.py`:
 
-## How to know it's working
+```bash
+python3 -m unittest discover -s tests -v
+python3 skills/geohot-guidelines/scripts/sz.py --root skills --max-lines 260 --wide-args 5
+```
 
-- Diffs trend **smaller**; you see negative-line changes you didn't have to ask for.
-- The agent proposes deleting/collapsing before adding.
-- Functions stay narrow; when one goes wide, the agent flags the boundary instead of adding a parameter.
-- The agent shows you a printed/observed value to justify a claim, instead of asserting "this should work."
-
-## Tradeoff note
-
-Radical simplicity is a *bias*, not a religion. Some domains genuinely need the layer (security boundaries, real extensibility points, hard invariants). These rules tell the agent to **default to removal and justify additions** — not to delete load-bearing structure. Keep the fences in principle 2.
+---
 
 ## Attribution
 
-A community distillation of George Hotz's public statements. Sources:
+Grounded in public code and statements by George Hotz and the tinygrad contributors:
 
+- [`tinygrad/tinygrad`](https://github.com/tinygrad/tinygrad) (`AGENTS.md` history, `sz.py`, `.github/workflows/szdiff.yml`, `slopkernels/test/test_slopkernels.py`, `tinygrad/viz/README.md`)
+- [`tinygrad/custom_mec_public`](https://github.com/tinygrad/custom_mec_public) (`fw/derive_runs.py`, `test/test_parity.py`, `docs/STATUS.md`, `docs/EMULATOR.md`)
 - [Commoditizing the Petaflop — George Hotz, Latent Space](https://www.latent.space/p/geohot)
-- [Lessons from George Hotz — Antoine Buteau](https://www.antoinebuteau.com/lessons-from-george-hotz/)
 - [George Hotz — Lex Fridman Podcast #387 (transcript)](https://lexfridman.com/george-hotz-3-transcript/)
-- [The Eternal Sloptember — George Hotz](https://geohot.github.io/blog/jekyll/update/2026/05/24/the-eternal-sloptember.html)
-- [geohot on GitHub](https://github.com/geohot) · [tinygrad](https://github.com/tinygrad/tinygrad)
-
-Quotes are attributed to public talks/interviews; paraphrases are marked as such. Inspired by the format of [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills).
 
 ## License
 

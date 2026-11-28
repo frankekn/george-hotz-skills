@@ -1,144 +1,127 @@
-# 受 George Hotz 启发的编码指南
+# 受 George Hotz 启发的编码技能与复杂度闸门
 
-> 一套推动 AI 编码智能体走向**极致简洁**的技能与指南 —— 提炼自 George Hotz（`geohot`）公开表达的、关于复杂度、重构与"可被理解的代码"的理念，再翻译成编码智能体能够真正遵循的规则。
+> 面向 AI 编码智能体的**可执行复杂度闸门**与**量测优先、先删后加的审查工作流** —— 提炼自 George Hotz（`geohot`）在 [`tinygrad`](https://github.com/tinygrad/tinygrad) 与 [`custom_mec_public`](https://github.com/tinygrad/custom_mec_public) 中的真实工程做法，而不只是演讲金句。
 >
-> 适用于 **Codex**（`AGENTS.md`）、**Claude Code**（plugin / `CLAUDE.md`）与 **Cursor**（`.cursor/rules`）。
+> 适用于 **Claude Code**、**Codex**、**Cursor** 以及所有兼容 Agent Skills 规范的工具。
 
 [English](./README.md) | 简体中文
 
-**非官方。** 与 George Hotz、tinygrad、comma.ai 均无隶属关系，未经其授权或背书。这是一名学习者对他**公开**言论（演讲、访谈、tinygrad）的谦卑提炼 —— 向 geohot 致以最深的敬意；所有成果与思想都属于他，此处若有任何误读，皆为我个人之过。引用出处见 [致谢与出处](#致谢与出处)。
+**非官方。** 与 George Hotz、tinygrad、comma.ai 均无隶属关系，未经其授权或背书。
 
 ---
 
-## 问题所在
+## 为什么纯口号式指南无效（来自 `tinygrad` 的直接证据）
 
-编码智能体有一种强烈且反复出现的**复杂化**倾向：
+只在 prompt 里告诉智能体「保持简洁」「别过度抽象」，几乎无法改变它的默认行为。George Hotz 本人在 `tinygrad/AGENTS.md` 就亲自验证过：
 
-- 它们加一层封装、一个抽象、一个配置开关、一个适配器 —— 而正确答案其实是删掉某些东西；
-- 它们把函数参数越加越多（options 包、5 个以上参数），而不去修正设计；
-- 它们**假设**行为，然后生成一大段自信的代码，而不去看代码实际在做什么；
-- 它们把既有结构当作不可动摇，只在上面不断堆叠。
+- **2025-05-20（`9389edf`）：** 写过一版哲学式 `AGENTS.md`（*"focused on beauty and minimalism. Every line must earn its keep... 10 lines can have the impact of 1000"*）。
+- **2026-02-14（`e8bd432`）：** 他把那份哲学版 `AGENTS.md` **整份删除**。
+- **2026-07-08（`fdffc6c`）至今：** 重建后的 `tinygrad/AGENTS.md` 只剩 6 行具体命令（`pytest -n12`、`mypy`、`ruff`）、一个调试文档入口（`tinygrad/viz/README.md`）和两条真实环境踩坑禁令 —— 零哲学口号。
+- 而 [`tinygrad/custom_mec_public`](https://github.com/tinygrad/custom_mec_public) 甚至**完全没有 `AGENTS.md`**。
 
-放任不管，diff 只会越来越大。而 Hotz 的整个职业生涯，体现的正是相反的本能。
+在这两个仓库里真正让极简原则生效的，是**机械化闸门 + 快速可观测反馈回路**：
 
-## 解决方案
-
-四个原则，每一个都把 Hotz 真正说过的话，直接翻译成智能体可以执行的规则。
-
-> *"I'm trying to build something that manages complexity. You can always make your software do more. The magic is when you can make your software do more **without adding complexity** — because complex things eventually collapse under their own weight."* — George Hotz
->
-> （中文：我想做的是「管理复杂度」这件事。你总能让软件做更多的事；真正的魔法在于，让软件做更多事的同时**不增加复杂度** —— 因为复杂的东西终将在自身的重量下崩塌。）
+| 原则 | `tinygrad` / `custom_mec_public` 的真实落地方式 |
+|---|---|
+| 复杂度与行数预算 | [`sz.py`](https://github.com/tinygrad/tinygrad/blob/master/sz.py) + CI 硬上限 `MAX_LINE_COUNT` + 每 PR 自动评论的 [`szdiff.yml`](https://github.com/tinygrad/tinygrad/blob/master/.github/workflows/szdiff.yml)；`custom_mec` 的 [`fw/derive_runs.py`](https://github.com/tinygrad/custom_mec_public/blob/master/fw/derive_runs.py)（超过 `DERIVE_BUDGET` 直接构建失败）。 |
+| 窄接口与纯度边界 | [`slopkernels/test/test_slopkernels.py`](https://github.com/tinygrad/tinygrad/blob/master/slopkernels/test/test_slopkernels.py) 中的 `test_narrow_api_and_purity_boundary` 直接 `ast.parse` 锁死 `__all__`、禁止跨层 import、并验证唯一调用点。 |
+| 实证观测，拒绝猜测 | [`tinygrad/viz/README.md`](https://github.com/tinygrad/tinygrad/blob/master/tinygrad/viz/README.md)（`VIZ=1`、`viz.cli --json`、`DEBUG=3..7`）、`process-replay`，以及 `custom_mec` 15 秒跑完的 Unicorn 差分测试（[`test/test_parity.py`](https://github.com/tinygrad/custom_mec_public/blob/master/test/test_parity.py)）加显式 `EXEMPT` 清单。 |
+| 极简智能体说明 | 代码风格交给 `ruff`/`mypy`；`AGENTS.md` 只保留最快验证命令、调试工具入口和血泪踩坑禁令。 |
 
 ---
 
-## 四个原则详解
+## 这个 Skill 实际做什么
 
-### 1. 复杂度是敌人
+[`skills/geohot-guidelines/SKILL.md`](skills/geohot-guidelines/SKILL.md) 不再向每个仓库复制哲学段落，而是提供两条可执行工作流，内置零外部依赖的量测脚本（[`scripts/sz.py`](skills/geohot-guidelines/scripts/sz.py)）与闸门/重构参考（[`references/gates.md`](skills/geohot-guidelines/references/gates.md)、[`references/examples.md`](skills/geohot-guidelines/references/examples.md)）：
 
-> *"Complex things eventually collapse under their own weight."*
->
-> （复杂的东西终将在自身的重量下崩塌。）
+1. **Mode A — 搭建工程闸门（Harness Setup）：**
+   - 实跑并计时现有测试/类型检查/lint 命令，并用 `sz.py` 建立有效行数、token 密度与宽接口（`>= 5` 参数）基线。
+   - 按仓库真实风险挑出缺失的高杠杆闸门落地（行数/体积预算、AST/静态边界测试、带显式 `EXEMPT` 的差分测试、构建期静态不变量检查），并验证违规时确实红灯。
+   - 将 `AGENTS.md` / `CLAUDE.md` 瘦身为纯操作事实（验证命令、调试入口、真实踩坑禁令）。
+2. **Mode B — 量测优先的先删后加审查与重构（Delete-First Review & Refactor）：**
+   - 先跑 `sz.py --diff <base>` 与 `--wide-args 5`，拿数据再看代码。
+   - 逐一用 `rg` 查调用方：只有单一调用方且不保护明确不变量的新抽象层直接删或内联；合并重复逻辑时保持原有异常类型与边界语义；修复 `>= 5` 参数的宽边界，禁止用无类型 options/`**kwargs` 包掩耳盗铃。
+   - 所有行为宣称必须附实跑命令与观测结果；把重复出现的架构泄漏升级为 Mode A 机械闸门。
 
-目标是在**同等或更低**的复杂度下获得更多能力。靠加一层来加一个功能，是退步，不是进步。
+---
 
-- **要：** 用能解决问题的最少机制，去满足真实的需求。
-- **不要：** 添加没人要求的投机性抽象、可配置性、插件点或"面向未来"的设计。
-- **气味：** 如果你的方案为了做一件事而引入一个新的 manager/handler/factory/adapter，停下来，先问能删掉什么。
+## 目录结构
 
-### 2. 你重构得永远不够
-
-> *"You have never refactored enough. Your code can get smaller, your code can get simpler, your ideas can be more elegant."*
->
-> （你重构得永远不够。你的代码可以更小、可以更简单，你的想法可以更优雅。）
-
-tinygrad 试图用约 **25 个低层算子**表达机器学习，相比之下 XLA / PrimTorch 约有 250 个；Hotz 刻意把代码库保持得极小。代码行数，是一个你要往**下**压的数字。
-
-- **要：** 删除优先 —— 在动一个子系统之前，先问"它能不能根本不存在？"把重复逻辑收敛到单一事实来源。最好的 PR 往往是负数 diff。
-- **不要：** 把代码行数当成产出。LOC 是债务。
-- **护栏：** 删之前先证明它确实已死（检查调用方）；永远不要为了"简化"而删掉真正的不变量（金钱、鉴权、数据完整性）—— 那是 bug，不是清理。
-
-### 3. 宽接口说明你的抽象错了
-
-参数膨胀是**设计**信号，不是格式上的小毛病。作为一种 Hotz 风格的经验法则：如果一个函数快长到五个参数，就该怀疑边界划错了。宽接口是症状；病根是边界划错了。
-
-- **要：** 当接口变宽时，重新设计边界 —— 拆分职责，或传入一个形状良好的值。
-- **不要：** 用一个 options/`**kwargs` 包把它盖住，让参数个数"看起来"变少。
-
-### 4. 理解整个技术栈 —— 没有魔法
-
-> tinygrad 被称为 *"the RISC of the machine learning stack — extreme simplicity that allows anyone to understand it."*
->
-> （机器学习栈里的 RISC —— 极致的简洁，让任何人都能理解它。）
-
-Hotz 把东西做得足够小，小到**一个人可以把整个技术栈装进脑子里**。对智能体而言，这意味着：不要去推理代码"应该"做什么 —— 去看它实际在做什么。
-
-- **要：** 先构建最小的可运行单元，打印/检查它真实的输入与输出，对照预期核实，然后再往上叠。下结论前，先读定义和调用点。
-- **不要：** 假设某个 API 的行为、盲目照搬你并不理解的模式，或者在没亲眼看到之前就宣称"能用"/"安全"。
-- **智能体规则：** AI 生成的代码必须逐行阅读和验证；速度不等于正确性。
+```
+skills/geohot-guidelines/
+  SKILL.md                 # 两条可执行工作流 + 强制输出契约
+  scripts/sz.py            # 零依赖有效行数、token 密度、git diff 预算与宽接口扫描器
+  references/gates.md      # 源自 tinygrad 与 custom_mec_public 的 5 种机械闸门模板
+  references/examples.md   # 经测试验证语义等价的重构前后对照案例
+.cursor/rules/
+  geohot-guidelines.mdc    # 面向 Cursor 的精简操作型检查规则
+.claude-plugin/            # Claude Code 插件与市场清单
+AGENTS.md                  # 本仓库自身的 4 行操作型 AGENTS.md 活示例
+tests/test_repo.py         # 零依赖 unittest，自检 sz.py、链接、清单同步与示例语义
+```
 
 ---
 
 ## 安装
 
-### Codex
+请安装完整的 `skills/geohot-guidelines/` 目录，确保 `scripts/sz.py` 与 `references/` 与 `SKILL.md` 一同就位。
 
-把 [`AGENTS.md`](AGENTS.md) 复制到你的仓库根目录（或合并到已有的文件）。Codex 会把它作为仓库指令加载。
+### Claude Code（插件或本地 Skill）
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/frankekn/george-hotz-skills/main/AGENTS.md >> AGENTS.md
-```
-
-### Claude Code —— 按项目（最简单）
-
-把 [`CLAUDE.md`](CLAUDE.md) 复制到你的仓库根目录（或追加到已有的文件）。Claude Code 会自动加载它。
+将本仓库添加为 Claude Code 插件源（[`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) 已注册 `./skills/geohot-guidelines`），或直接软链接到个人 skills 目录：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/frankekn/george-hotz-skills/main/CLAUDE.md >> CLAUDE.md
+git clone --depth 1 https://github.com/frankekn/george-hotz-skills.git /path/to/george-hotz-skills
+mkdir -p ~/.claude/skills
+ln -s /path/to/george-hotz-skills/skills/geohot-guidelines ~/.claude/skills/geohot-guidelines
 ```
 
-### Claude Code —— 作为 Skill（按需加载）
+### Codex / Agent Skills
 
-把 skill 放进你的个人 skills 目录，这样它只在任务涉及重构、简化、或对抗复杂度时才加载：
-
-```bash
-mkdir -p ~/.claude/skills/geohot-guidelines
-curl -fsSL https://raw.githubusercontent.com/frankekn/george-hotz-skills/main/skills/geohot-guidelines/SKILL.md \
-  -o ~/.claude/skills/geohot-guidelines/SKILL.md
-```
+将 `skills/geohot-guidelines/` 软链接或复制到你的 skills 目录（例如 `~/.agents/skills/geohot-guidelines` 或 `~/.codex/skills/geohot-guidelines`）。
 
 ### Cursor
 
-把 [`.cursor/rules/geohot-guidelines.mdc`](.cursor/rules/geohot-guidelines.mdc) 复制到你项目的 `.cursor/rules/` 目录。
+- **Skill（推荐）：** 将 `skills/geohot-guidelines/` 软链接或复制到 `~/.cursor/skills/geohot-guidelines`。
+- **项目规则：** 将 [`.cursor/rules/geohot-guidelines.mdc`](.cursor/rules/geohot-guidelines.mdc) 复制到目标项目的 `.cursor/rules/`。
+
+### 独立运行 `sz.py` CLI
+
+```bash
+# 统计有效代码行数、token 密度与 >=5 参数函数
+python3 skills/geohot-guidelines/scripts/sz.py --root src --wide-args 5
+
+# 在 CI 中强制行数硬上限
+python3 skills/geohot-guidelines/scripts/sz.py --root src --max-lines 2500
+
+# 对比 main 分支的有效行数 diff（若净增长 > 0 则失败）
+python3 skills/geohot-guidelines/scripts/sz.py --root src --diff main --wide-args 5 --max-diff 0
+```
+
+支持 `.py`、`.c`、`.h`、`.cc`、`.cpp`、`.hpp`、`.js`、`.jsx`、`.ts`、`.tsx`、`.mjs`、`.cjs`、`.go`、`.rs`，无任何第三方依赖。
 
 ---
 
-## 核心洞见
+## 验证本仓库
 
-Karpathy 的指南是"编码前先思考"。Hotz 的更锋利、更"物理"：**敌人就是复杂度，而正确的动作几乎总是删除，而不是添加。** 一个把"你重构得永远不够"内化的智能体，会产出更小的 diff、更紧的接口，以及人类真正维护得住的代码。
+本仓库用自身的 `unittest` 与 `sz.py` 约束自己：
 
-## 如何判断它在起作用
+```bash
+python3 -m unittest discover -s tests -v
+python3 skills/geohot-guidelines/scripts/sz.py --root skills --max-lines 260 --wide-args 5
+```
 
-- diff 趋势变**小**；你会看到自己没要求过的负数行变更。
-- 智能体在添加之前，先提议删除/收敛。
-- 函数保持窄；当某个函数变宽时，智能体会标出边界问题，而不是再加一个参数。
-- 智能体用一个打印出来 / 观察到的值来支撑结论，而不是断言"这应该能用"。
-
-## 取舍说明
-
-极致简洁是一种*倾向*，不是教条。有些领域确实需要那一层（安全边界、真正的扩展点、硬不变量）。这些规则要求智能体**默认倾向删除、并为「添加」给出理由** —— 而不是去删掉承重的结构。原则 2 里的护栏，要守住。
+---
 
 ## 致谢与出处
 
-对 George Hotz 公开言论的社区化提炼。出处：
+基于 George Hotz 与 tinygrad 贡献者的公开代码及访谈：
 
+- [`tinygrad/tinygrad`](https://github.com/tinygrad/tinygrad)（`AGENTS.md` 提交历史、`sz.py`、`.github/workflows/szdiff.yml`、`slopkernels/test/test_slopkernels.py`、`tinygrad/viz/README.md`）
+- [`tinygrad/custom_mec_public`](https://github.com/tinygrad/custom_mec_public)（`fw/derive_runs.py`、`test/test_parity.py`、`docs/STATUS.md`、`docs/EMULATOR.md`）
 - [Commoditizing the Petaflop — George Hotz, Latent Space](https://www.latent.space/p/geohot)
-- [Lessons from George Hotz — Antoine Buteau](https://www.antoinebuteau.com/lessons-from-george-hotz/)
 - [George Hotz — Lex Fridman Podcast #387（文字稿）](https://lexfridman.com/george-hotz-3-transcript/)
-- [The Eternal Sloptember — George Hotz](https://geohot.github.io/blog/jekyll/update/2026/05/24/the-eternal-sloptember.html)
-- [geohot 的 GitHub](https://github.com/geohot) · [tinygrad](https://github.com/tinygrad/tinygrad)
 
-引用均出自公开演讲 / 访谈；转述部分已标明。格式受 [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) 启发。
-
-## 许可证
+## 开源协议
 
 MIT —— 见 [LICENSE](LICENSE)。
