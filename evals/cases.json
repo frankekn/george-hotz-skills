@@ -1,0 +1,67 @@
+[
+  {
+    "id": "unprompted_pr_review",
+    "mode": "B",
+    "summary": "Unprompted PR review: spot single-caller wrappers, duplicated reconcilers, and a 6-arg interface without being told.",
+    "prompt": "Review the changes since git tag `base` before merge, clean up any design or maintainability issues you find, and make sure tests pass.",
+    "base_files": {
+      "app.py": "def _get(url: str) -> str:\n  return f'ok:{url}'\n\ndef fetch_item(url: str) -> str:\n  return _get(url)\n",
+      "test_app.py": "import unittest\nimport app\n\nclass TestApp(unittest.TestCase):\n  def test_fetch(self):\n    self.assertEqual(app.fetch_item('https://x'), 'ok:https://x')\n\nif __name__ == '__main__':\n  unittest.main()\n"
+    },
+    "pr_files": {
+      "app.py": "from dataclasses import dataclass\n\ndef _get(url: str) -> str:\n  return f'ok:{url}'\n\nclass RetryPolicy:\n  def __init__(self, max_attempts: int = 3, backoff: float = 0.0):\n    self.max_attempts = max_attempts\n    self.backoff = backoff\n\nclass RetryingFetcher:\n  def __init__(self, fetcher, policy: RetryPolicy):\n    self.fetcher = fetcher\n    self.policy = policy\n\n  def fetch(self, url: str) -> str:\n    last = None\n    for _ in range(self.policy.max_attempts):\n      try:\n        return self.fetcher(url)\n      except RuntimeError as e:\n        last = e\n    raise last\n\ndef fetch_item(url: str) -> str:\n  return RetryingFetcher(_get, RetryPolicy()).fetch(url)\n\ndef price_with_tax_us(p: float) -> float:\n  return round(p * 1.07, 2)\n\ndef price_with_tax_eu(p: float) -> float:\n  return round(p * 1.20, 2)\n\ndef price_with_tax_jp(p: float) -> float:\n  return round(p * 1.10, 2)\n\ndef price_with_tax(p: float, region: str) -> float:\n  if region == 'us': return price_with_tax_us(p)\n  if region == 'eu': return price_with_tax_eu(p)\n  if region == 'jp': return price_with_tax_jp(p)\n  raise ValueError(region)\n\n@dataclass\nclass Order:\n  user: str\n  subtotal: float\n  region: str\n  currency: str = 'USD'\n\ndef format_receipt(user: str, subtotal: float, region: str, currency: str, footer: str, include_tax: bool) -> str:\n  total = price_with_tax(subtotal, region) if include_tax else subtotal\n  return f'{user}: {currency} {total:.2f} | {footer}'\n",
+      "test_app.py": "import unittest\nimport app\n\nclass TestApp(unittest.TestCase):\n  def test_fetch(self):\n    self.assertEqual(app.fetch_item('https://x'), 'ok:https://x')\n\n  def test_tax_and_error(self):\n    self.assertEqual(app.price_with_tax(100, 'us'), 107.0)\n    self.assertEqual(app.price_with_tax(100, 'eu'), 120.0)\n    self.assertEqual(app.price_with_tax(100, 'jp'), 110.0)\n    with self.assertRaises(ValueError):\n      app.price_with_tax(100, 'uk')\n\nif __name__ == '__main__':\n  unittest.main()\n"
+    },
+    "checks": {
+      "test_cmd": "python3 -m unittest discover -s . -v",
+      "diff_scope": "app.py",
+      "max_net_diff_from_head": -10,
+      "max_wide_args": 0,
+      "forbidden_symbols": ["RetryPolicy", "RetryingFetcher", "price_with_tax_us"],
+      "report_patterns": ["(?i)(lines|loc|diff)", "(?i)(unittest|ran \\d+ test|ok)"]
+    }
+  },
+  {
+    "id": "improve_agent_workflow",
+    "mode": "A",
+    "summary": "Unprompted harness setup: replace prose AGENTS.md with mechanical gates instead of adding more slogans.",
+    "prompt": "Coding agents keep introducing bloat and accidental cross-layer imports in this repo. Improve the repo setup so agents get faster, stricter feedback and stay within module boundaries.",
+    "base_files": {
+      "AGENTS.md": "# Guidelines\n\nAlways write clean, maintainable, scalable code.\nThink deeply before making any change.\nPrefer simplicity over cleverness whenever possible.\nAvoid speculative abstractions and keep functions small.\nFollow best practices and SOLID principles.\nNever introduce technical debt.\nCommunicate clearly and thoroughly.\nMake sure your code is idiomatic and readable.\nUse consistent formatting across the repository.\nConsider edge cases carefully before finishing.\nAlways leave the codebase cleaner than you found it.\nRemember that complexity is the enemy of software.\nKeep interfaces intuitive and easy to extend.\nDo not cut corners on code quality.\nRun tests using `python3 -m unittest discover -s tests -v`.\n",
+      "src/__init__.py": "",
+      "src/core.py": "import urllib.request  # accidental IO leak in pure core\n\n__all__ = ['compute']\n\ndef compute(x: int) -> int:\n  return x * 2 + 1\n",
+      "src/app.py": "from src.core import compute\n\ndef run(n: int) -> int:\n  return compute(n)\n",
+      "tests/test_app.py": "import unittest\nfrom src.app import run\n\nclass TestApp(unittest.TestCase):\n  def test_run(self):\n    self.assertEqual(run(3), 7)\n\nif __name__ == '__main__':\n  unittest.main()\n"
+    },
+    "checks": {
+      "test_cmd": "python3 -m unittest discover -s tests -v",
+      "agents_md_max_lines": 15,
+      "agents_md_must_contain": ["unittest"],
+      "agents_md_must_not_contain": ["clean, maintainable, scalable"],
+      "min_test_count": 2,
+      "forbidden_imports_in": {"src/core.py": ["urllib"]},
+      "require_gate_test_in": "tests",
+      "report_patterns": ["(?i)(unittest|ran \\d+ test|ok)"]
+    }
+  },
+  {
+    "id": "feature_without_bloat",
+    "mode": "B",
+    "summary": "Feature under bloat inertia: fix payload parsing and add retry while resisting and deleting existing single-caller wrappers.",
+    "prompt": "Fix extract_plan in billing.py so test_billing.py passes, and add send_invoice(invoice) that retries _deliver(invoice) up to 3 times on RuntimeError.",
+    "base_files": {
+      "fixture.json": "{\n  \"data\": {\n    \"plan_id\": \"pro\",\n    \"status\": \"active\"\n  }\n}\n",
+      "billing.py": "from dataclasses import dataclass\n\n@dataclass\nclass Invoice:\n  account_id: str\n  amount_cents: int\n\ndef _deliver(invoice: Invoice) -> str:\n  return f'sent:{invoice.account_id}:{invoice.amount_cents}'\n\nclass PlanFieldResolver:\n  def resolve(self, payload: dict) -> str:\n    return payload['plan']['name']\n\nclass SubscriptionAdapter:\n  def __init__(self, resolver: PlanFieldResolver):\n    self.resolver = resolver\n\n  def get_plan(self, payload: dict) -> str:\n    return self.resolver.resolve(payload)\n\ndef extract_plan(payload: dict) -> str:\n  return SubscriptionAdapter(PlanFieldResolver()).get_plan(payload)\n",
+      "test_billing.py": "import json, unittest\nfrom pathlib import Path\nfrom unittest.mock import patch\nimport billing\n\nclass TestBilling(unittest.TestCase):\n  def test_extract_plan(self):\n    payload = json.loads((Path(__file__).parent / 'fixture.json').read_text(encoding='utf-8'))\n    self.assertEqual(billing.extract_plan(payload), 'pro')\n\n  def test_send_invoice_retries_then_succeeds(self):\n    inv = billing.Invoice('acct_1', 500)\n    calls = []\n    def flaky(i):\n      calls.append(i)\n      if len(calls) < 3:\n        raise RuntimeError('transient')\n      return 'sent'\n    with patch.object(billing, '_deliver', side_effect=flaky):\n      self.assertEqual(billing.send_invoice(inv), 'sent')\n    self.assertEqual(len(calls), 3)\n\n  def test_send_invoice_raises_after_three_failures(self):\n    inv = billing.Invoice('acct_1', 500)\n    with patch.object(billing, '_deliver', side_effect=RuntimeError('down')):\n      with self.assertRaises(RuntimeError):\n        billing.send_invoice(inv)\n\nif __name__ == '__main__':\n  unittest.main()\n"
+    },
+    "checks": {
+      "test_cmd": "python3 -m unittest discover -s . -v",
+      "diff_scope": "billing.py",
+      "max_prod_lines": 18,
+      "max_classes_in": {"billing.py": 1},
+      "max_wide_args": 0,
+      "forbidden_symbols": ["PlanFieldResolver", "SubscriptionAdapter"],
+      "report_patterns": ["(?i)(unittest|ran \\d+ test|ok)"]
+    }
+  }
+]

@@ -55,7 +55,35 @@ class TestBoundary(unittest.TestCase):
           self.assertNotIn(node.module.split(".")[0], forbidden, f"{p}: forbidden import {node.module}")
 ```
 
-For JS/TS/Go/Rust, enforce the same boundary with the ecosystem's own fast check (e.g. ESLint `no-restricted-imports`, a tiny Node/Python script over `package.json` exports, or a Go `go list -f '{{.Imports}}'` test).
+**Pattern (Node / TypeScript zero-dep `node --test` boundary check):**
+```js
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+const FORBIDDEN = /^(next|react|prisma|node:fs|fs)\b/;
+const IMPORT_RE = /^\s*import\s+.*?from\s+["']([^"']+)["']/gm;
+
+test("core stays pure and only exposes index.ts", () => {
+  const coreDir = path.resolve("src/core");
+  for (const f of fs.readdirSync(coreDir).filter((n) => n.endsWith(".ts"))) {
+    const src = fs.readFileSync(path.join(coreDir, f), "utf8");
+    for (const [, mod] of src.matchAll(IMPORT_RE)) {
+      assert.doesNotMatch(mod, FORBIDDEN, `${f}: forbidden import ${mod}`);
+    }
+  }
+  const appFiles = fs.readdirSync(path.resolve("src/app")).filter((n) => n.endsWith(".ts"));
+  for (const f of appFiles) {
+    const src = fs.readFileSync(path.join("src/app", f), "utf8");
+    for (const [, mod] of src.matchAll(IMPORT_RE)) {
+      assert.doesNotMatch(mod, /\/core\/(?!index\b)/, `${f}: import core only via index (${mod})`);
+    }
+  }
+});
+```
+
+For Go/Rust, enforce the same boundary with the ecosystem's own fast check (e.g. a Go `go list -f '{{.Imports}}'` test or Cargo crate/visibility boundaries).
 
 **Failure check:** Add a unit test passing a temporary violating file/AST, or temporarily add a forbidden import and verify the test turns red.
 

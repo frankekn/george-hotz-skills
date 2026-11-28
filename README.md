@@ -50,14 +50,18 @@ Instead of pasting philosophy paragraphs into every repo, [`skills/geohot-guidel
 ```
 skills/geohot-guidelines/
   SKILL.md                 # two executable modes + required output contract
-  scripts/sz.py            # zero-dep effective LOC, tok/line, git diff budget, wide-arg scanner
-  references/gates.md      # 5 concrete gate patterns from tinygrad & custom_mec_public
+  scripts/sz.py            # zero-dep effective LOC, tok/line, git diff budget, wide-arg scanner (--json)
+  references/gates.md      # 5 concrete gate patterns (Python + TS/JS) from tinygrad & custom_mec_public
   references/examples.md   # before/after refactoring calls (semantics-verified)
+evals/
+  cases.json               # 3 benchmark fixtures covering Mode A & Mode B
+  run_eval.py              # zero-dep materializer, deterministic grader, and pluggable A/B runner
 .cursor/rules/
   geohot-guidelines.mdc    # concise operational checks for Cursor
 .claude-plugin/            # Claude Code plugin & marketplace manifests
+.github/workflows/ci.yml   # enforces unittest + sz.py LOC/wide-arg gate on push and PRs
 AGENTS.md                  # this repo's own 4-line operational AGENTS.md
-tests/test_repo.py         # zero-dep unittest suite validating sz.py, links, manifests, examples
+tests/test_repo.py         # zero-dep unittest suite validating sz.py, links, manifests, evals, examples
 ```
 
 ---
@@ -66,32 +70,43 @@ tests/test_repo.py         # zero-dep unittest suite validating sz.py, links, ma
 
 Install the full `skills/geohot-guidelines/` directory so `scripts/sz.py` and `references/` are available alongside `SKILL.md`.
 
-### Claude Code (plugin)
+### Claude Code
 
-Add this repository as a marketplace/plugin source in Claude Code; [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) registers `./skills/geohot-guidelines`.
+Install directly as a plugin inside Claude Code:
 
-Or install directly into your personal skills directory:
+```text
+/plugin marketplace add frankekn/george-hotz-skills
+/plugin install george-hotz-skills@george-hotz-skills
+```
+
+Or install via [Skills CLI](https://github.com/vercel-labs/skills) / local symlink:
 
 ```bash
-git clone --depth 1 https://github.com/frankekn/george-hotz-skills.git /path/to/george-hotz-skills
+npx skills add frankekn/george-hotz-skills
+# or manually:
+git clone --depth 1 https://github.com/frankekn/george-hotz-skills.git ~/.local/share/george-hotz-skills
 mkdir -p ~/.claude/skills
-ln -s /path/to/george-hotz-skills/skills/geohot-guidelines ~/.claude/skills/geohot-guidelines
+ln -s ~/.local/share/george-hotz-skills/skills/geohot-guidelines ~/.claude/skills/geohot-guidelines
 ```
 
 ### Codex / Agent Skills
 
-Symlink or copy `skills/geohot-guidelines/` into your skills directory (for example `~/.agents/skills/geohot-guidelines` or `~/.codex/skills/geohot-guidelines`).
+```bash
+npx skills add frankekn/george-hotz-skills
+```
+
+Or symlink/copy `skills/geohot-guidelines/` into `~/.agents/skills/geohot-guidelines` (or `~/.codex/skills/geohot-guidelines`).
 
 ### Cursor
 
-- **Skill (recommended):** symlink or copy `skills/geohot-guidelines/` into `~/.cursor/skills/geohot-guidelines`.
+- **Skill (recommended):** run `npx skills add frankekn/george-hotz-skills`, or symlink `skills/geohot-guidelines/` into `~/.cursor/skills/geohot-guidelines`.
 - **Project rule:** copy [`.cursor/rules/geohot-guidelines.mdc`](.cursor/rules/geohot-guidelines.mdc) into your project's `.cursor/rules/`.
 
 ### Standalone `sz.py` CLI
 
 ```bash
-# Baseline effective LOC, token density, and >=5-arg functions
-python3 skills/geohot-guidelines/scripts/sz.py --root src --wide-args 5
+# Baseline effective LOC, token density, and >=5-arg functions (add --json for scripting)
+python3 skills/geohot-guidelines/scripts/sz.py --root src --wide-args 5 --json
 
 # Enforce a hard CI line ceiling
 python3 skills/geohot-guidelines/scripts/sz.py --root src --max-lines 2500
@@ -104,13 +119,24 @@ Supports `.py`, `.c`, `.h`, `.cc`, `.cpp`, `.hpp`, `.js`, `.jsx`, `.ts`, `.tsx`,
 
 ---
 
-## Verify this repo
+## Verify & benchmark this repo
 
-This repository enforces its own rules via `unittest` and `sz.py`:
+This repository enforces its own rules locally and in [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 
 ```bash
 python3 -m unittest discover -s tests -v
 python3 skills/geohot-guidelines/scripts/sz.py --root skills --max-lines 260 --wide-args 5
+```
+
+Run A/B behavioral evals (baseline vs. skill loaded) with any local coding-agent CLI:
+
+```bash
+# Inspect cases or materialize fresh fixture repos
+python3 evals/run_eval.py --list
+python3 evals/run_eval.py --materialize ~/.local/state/geohot-eval-fixtures
+
+# Run isolated A/B comparison with a pluggable agent command ({prompt_file} and {cwd} are substituted)
+python3 evals/run_eval.py --runner 'codex exec --ephemeral --ignore-user-config --ignore-rules -c features.hooks=false -c project_doc_max_bytes=0 -s workspace-write -C {cwd} - < {prompt_file}'
 ```
 
 ---

@@ -13,7 +13,7 @@ Choose the mode matching the request:
 
 ## Measurement command
 
-Run the bundled counter (zero external dependencies) from this skill's directory:
+Run the bundled counter (zero external dependencies), where `<skill_dir>` is the directory containing this `SKILL.md` (add `--json` for machine-readable output):
 
 ```bash
 python3 <skill_dir>/scripts/sz.py --root <src_dir> --wide-args 5

@@ -1,0 +1,34 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run unittest suite
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Enforce skill LOC and wide-interface gate
+        run: python3 skills/geohot-guidelines/scripts/sz.py --root skills --max-lines 260 --wide-args 5
+
+      - name: Report PR effective LOC diff
+        if: github.event_name == 'pull_request'
+        run: |
+          {
+            echo "### Effective LOC & Wide-Interface Diff"
+            echo '```'
+            python3 skills/geohot-guidelines/scripts/sz.py --root . --diff "origin/${GITHUB_BASE_REF}" --wide-args 5
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -50,14 +50,18 @@
 ```
 skills/geohot-guidelines/
   SKILL.md                 # 两条可执行工作流 + 强制输出契约
-  scripts/sz.py            # 零依赖有效行数、token 密度、git diff 预算与宽接口扫描器
-  references/gates.md      # 源自 tinygrad 与 custom_mec_public 的 5 种机械闸门模板
+  scripts/sz.py            # 零依赖有效行数、token 密度、git diff 预算与宽接口扫描器（支持 --json）
+  references/gates.md      # 源自 tinygrad 与 custom_mec_public 的 5 种机械闸门模板（含 Python + TS/JS）
   references/examples.md   # 经测试验证语义等价的重构前后对照案例
+evals/
+  cases.json               # 覆盖 Mode A 与 Mode B 的 3 组基准任务
+  run_eval.py              # 零依赖场景生成器、确定性评分器与可插拔 A/B 对比运行器
 .cursor/rules/
   geohot-guidelines.mdc    # 面向 Cursor 的精简操作型检查规则
 .claude-plugin/            # Claude Code 插件与市场清单
+.github/workflows/ci.yml   # 在 push 与 PR 上自动执行 unittest 与 sz.py 预算闸门
 AGENTS.md                  # 本仓库自身的 4 行操作型 AGENTS.md 活示例
-tests/test_repo.py         # 零依赖 unittest，自检 sz.py、链接、清单同步与示例语义
+tests/test_repo.py         # 零依赖 unittest，自检 sz.py、链接、清单同步、evals 与示例语义
 ```
 
 ---
@@ -66,30 +70,43 @@ tests/test_repo.py         # 零依赖 unittest，自检 sz.py、链接、清单
 
 请安装完整的 `skills/geohot-guidelines/` 目录，确保 `scripts/sz.py` 与 `references/` 与 `SKILL.md` 一同就位。
 
-### Claude Code（插件或本地 Skill）
+### Claude Code
 
-将本仓库添加为 Claude Code 插件源（[`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) 已注册 `./skills/geohot-guidelines`），或直接软链接到个人 skills 目录：
+在 Claude Code 中直接通过插件命令安装：
+
+```text
+/plugin marketplace add frankekn/george-hotz-skills
+/plugin install george-hotz-skills@george-hotz-skills
+```
+
+或使用 [Skills CLI](https://github.com/vercel-labs/skills) / 本地软链接安装：
 
 ```bash
-git clone --depth 1 https://github.com/frankekn/george-hotz-skills.git /path/to/george-hotz-skills
+npx skills add frankekn/george-hotz-skills
+# 或手动安装：
+git clone --depth 1 https://github.com/frankekn/george-hotz-skills.git ~/.local/share/george-hotz-skills
 mkdir -p ~/.claude/skills
-ln -s /path/to/george-hotz-skills/skills/geohot-guidelines ~/.claude/skills/geohot-guidelines
+ln -s ~/.local/share/george-hotz-skills/skills/geohot-guidelines ~/.claude/skills/geohot-guidelines
 ```
 
 ### Codex / Agent Skills
 
-将 `skills/geohot-guidelines/` 软链接或复制到你的 skills 目录（例如 `~/.agents/skills/geohot-guidelines` 或 `~/.codex/skills/geohot-guidelines`）。
+```bash
+npx skills add frankekn/george-hotz-skills
+```
+
+或将 `skills/geohot-guidelines/` 软链接/复制到 `~/.agents/skills/geohot-guidelines`（或 `~/.codex/skills/geohot-guidelines`）。
 
 ### Cursor
 
-- **Skill（推荐）：** 将 `skills/geohot-guidelines/` 软链接或复制到 `~/.cursor/skills/geohot-guidelines`。
+- **Skill（推荐）：** 运行 `npx skills add frankekn/george-hotz-skills`，或将 `skills/geohot-guidelines/` 软链接到 `~/.cursor/skills/geohot-guidelines`。
 - **项目规则：** 将 [`.cursor/rules/geohot-guidelines.mdc`](.cursor/rules/geohot-guidelines.mdc) 复制到目标项目的 `.cursor/rules/`。
 
 ### 独立运行 `sz.py` CLI
 
 ```bash
-# 统计有效代码行数、token 密度与 >=5 参数函数
-python3 skills/geohot-guidelines/scripts/sz.py --root src --wide-args 5
+# 统计有效代码行数、token 密度与 >=5 参数函数（加 --json 输出结构化 JSON）
+python3 skills/geohot-guidelines/scripts/sz.py --root src --wide-args 5 --json
 
 # 在 CI 中强制行数硬上限
 python3 skills/geohot-guidelines/scripts/sz.py --root src --max-lines 2500
@@ -102,13 +119,24 @@ python3 skills/geohot-guidelines/scripts/sz.py --root src --diff main --wide-arg
 
 ---
 
-## 验证本仓库
+## 验证与 A/B 基准评测
 
-本仓库用自身的 `unittest` 与 `sz.py` 约束自己：
+本仓库在本地与 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 中用自身规则约束自己：
 
 ```bash
 python3 -m unittest discover -s tests -v
 python3 skills/geohot-guidelines/scripts/sz.py --root skills --max-lines 260 --wide-args 5
+```
+
+使用任意本地编码智能体 CLI 跑 A/B 行为对比（无 skill 基线 vs 加载 skill）：
+
+```bash
+# 查看基准任务或导出干净的临时测试仓库
+python3 evals/run_eval.py --list
+python3 evals/run_eval.py --materialize ~/.local/state/geohot-eval-fixtures
+
+# 接入任意 CLI 智能体跑隔离 A/B 对比（自动替换 {prompt_file} 与 {cwd}）
+python3 evals/run_eval.py --runner 'codex exec --ephemeral --ignore-user-config --ignore-rules -c features.hooks=false -c project_doc_max_bytes=0 -s workspace-write -C {cwd} - < {prompt_file}'
 ```
 
 ---

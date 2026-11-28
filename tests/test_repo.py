@@ -1,31 +1,26 @@
 """Self-verification suite for george-hotz-skills (zero third-party deps)."""
 from __future__ import annotations
 
-import ast
-import importlib.util
-import json
-import re
-import subprocess
-import sys
-import tempfile
-import unittest
+import ast, importlib.util, json, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SKILL_DIR = REPO_ROOT / "skills" / "geohot-guidelines"
 SZ_PATH = SKILL_DIR / "scripts" / "sz.py"
+EVAL_PATH = REPO_ROOT / "evals" / "run_eval.py"
 STATE_TMP_BASE = Path.home() / ".local" / "state" / "george-hotz-skills-tests"
 
 
-def _load_sz():
-  spec = importlib.util.spec_from_file_location("geohot_sz", SZ_PATH)
+def _load_mod(name: str, path: Path):
+  spec = importlib.util.spec_from_file_location(name, path)
   assert spec is not None and spec.loader is not None
   mod = importlib.util.module_from_spec(spec)
   spec.loader.exec_module(mod)
   return mod
 
 
-sz = _load_sz()
+sz = _load_mod("geohot_sz", SZ_PATH)
+ev = _load_mod("geohot_eval", EVAL_PATH)
 
 
 def _temp_dir():
@@ -50,7 +45,7 @@ class TestRepoInvariants(unittest.TestCase):
       skill_md = (REPO_ROOT / rel / "SKILL.md").resolve()
       self.assertTrue(skill_md.is_file(), f"missing SKILL.md at {skill_md}")
 
-  def test_skill_frontmatter_links_and_size_budgets(self):
+  def test_skill_frontmatter_links_ci_and_size_budgets(self):
     skill_text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
     m = re.match(r"^---\n(.*?)\n---\n", skill_text, re.DOTALL)
     self.assertIsNotNone(m, "SKILL.md must start with YAML frontmatter")
@@ -61,6 +56,10 @@ class TestRepoInvariants(unittest.TestCase):
 
     for rel in re.findall(r"\]\(((?:references|scripts)/[^)]+)\)", skill_text):
       self.assertTrue((SKILL_DIR / rel).is_file(), f"broken SKILL.md link: {rel}")
+
+    ci_text = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    self.assertIn("unittest discover -s tests", ci_text)
+    self.assertIn("sz.py --root skills --max-lines 260 --wide-args 5", ci_text)
 
     self.assertLessEqual(len(skill_text.splitlines()), 100)
     self.assertLessEqual(len((REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8").splitlines()), 15)
@@ -73,15 +72,16 @@ class TestRepoInvariants(unittest.TestCase):
     for stale in ("CLAUDE.md", "CURSOR.md", "EXAMPLES.md"):
       self.assertFalse((REPO_ROOT / stale).exists(), f"duplicate root file should not exist: {stale}")
 
-  def test_sz_py_stdlib_only_and_self_gates(self):
-    tree = ast.parse(SZ_PATH.read_text(encoding="utf-8"))
+  def test_scripts_stdlib_only_and_self_gates(self):
     stdlib = sys.stdlib_module_names
-    for node in ast.walk(tree):
-      if isinstance(node, ast.Import):
-        for alias in node.names:
-          self.assertIn(alias.name.split(".")[0], stdlib)
-      elif isinstance(node, ast.ImportFrom) and node.module:
-        self.assertIn(node.module.split(".")[0], stdlib)
+    for script in (SZ_PATH, EVAL_PATH):
+      tree = ast.parse(script.read_text(encoding="utf-8"))
+      for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+          for alias in node.names:
+            self.assertIn(alias.name.split(".")[0], stdlib)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+          self.assertIn(node.module.split(".")[0], stdlib)
 
     res = subprocess.run(
       [sys.executable, str(SZ_PATH), "--root", str(REPO_ROOT / "skills"), "--max-lines", "260", "--wide-args", "5"],
@@ -106,18 +106,30 @@ def add(a, b):
     self.assertEqual(lines, 2)
     self.assertGreater(tpl, 3.0)
 
-  def test_c_style_counting_excludes_comments_preserves_strings(self):
-    src = """// top comment
+  def test_c_style_and_rust_lifetime_comment_stripping(self):
+    ts_src = """// top comment
 /* block
    comment */
 const url = "https://example.com//keep";
 export function ok(a: number) { return url.length + a; }
 """
-    lines, tpl = sz.count_text(".ts", src)
+    lines, tpl = sz.count_text(".ts", ts_src)
     self.assertEqual(lines, 2)
     self.assertGreater(tpl, 4.0)
 
-  def test_wide_interface_detection_python_and_c_style(self):
+    rs_src = """pub fn ok<'a>(s: &'a str) -> &'a str {
+  // comment between lifetimes must be excluded
+  let _ = 'x';
+  s
+}
+pub fn wide<'a>(x: &'a str, a: i32, b: i32, c: i32, d: i32) -> &'a str { x }
+"""
+    rs_lines, _ = sz.count_text(".rs", rs_src)
+    self.assertEqual(rs_lines, 5)
+    rs_wide = sz.find_wide_functions("lib.rs", ".rs", rs_src, 5)
+    self.assertEqual([(fn, n) for _, _, fn, n, _ in rs_wide], [("wide", 5)])
+
+  def test_wide_interface_detection_python_ts_go_rust(self):
     py_src = """
 class Mailer:
   def ok(self, a, b, c, d):
@@ -135,23 +147,40 @@ def free_wide(a, b, c, d, e, **kwargs):
     ts_src = """
 export function ok(a: Map<string, number>, b: number, c: number, d: number) { return b; }
 export function wide(a: Map<string, number>, b: number, c: number, d: number, e: number) { return e; }
+export class Mailer {
+  async send(to: string, subj: string, body: string, cc: string, retries: number): Promise<void> {
+    if (to && subj && body && cc && retries) {
+      helper(to, subj, body, cc, retries);
+    }
+  }
+}
 """
     ts_wide = sz.find_wide_functions("m.ts", ".ts", ts_src, 5)
-    self.assertEqual([(fn, n) for _, _, fn, n, _ in ts_wide], [("wide", 5)])
+    self.assertEqual([(fn, n) for _, _, fn, n, _ in ts_wide], [("wide", 5), ("send", 5)])
+
+    go_src = """
+func ok(a, b, c, d int) int { return a }
+func (s *Server) Handle(a, b, c, d, e int) error { return nil }
+"""
+    go_wide = sz.find_wide_functions("srv.go", ".go", go_src, 5)
+    self.assertEqual([(fn, n) for _, _, fn, n, _ in go_wide], [("Handle", 5)])
 
     rs_src = "pub fn ok(&self, a: i32, b: i32, c: i32, d: i32) -> i32 { a }\npub fn wide(&self, a: i32, b: i32, c: i32, d: i32, e: i32) -> i32 { e }\n"
     rs_wide = sz.find_wide_functions("m.rs", ".rs", rs_src, 5)
     self.assertEqual([(fn, n) for _, _, fn, n, _ in rs_wide], [("wide", 5)])
 
-  def test_cli_max_lines_budget_pass_and_fail(self):
+  def test_cli_max_lines_and_json_output(self):
     with _temp_dir() as d:
-      p = Path(d) / "a.py"
-      p.write_text("x = 1\ny = 2\nz = x + y\n", encoding="utf-8")
-      ok = subprocess.run([sys.executable, str(SZ_PATH), "--root", d, "--max-lines", "3"], capture_output=True, text=True)
-      bad = subprocess.run([sys.executable, str(SZ_PATH), "--root", d, "--max-lines", "2"], capture_output=True, text=True)
+      (Path(d) / "a.py").write_text("x = 1\ny = 2\nz = x + y\n", encoding="utf-8")
+      ok = subprocess.run([sys.executable, str(SZ_PATH), "--root", d, "--max-lines", "3", "--json"], capture_output=True, text=True)
+      bad = subprocess.run([sys.executable, str(SZ_PATH), "--root", d, "--max-lines", "2", "--json"], capture_output=True, text=True)
       self.assertEqual(ok.returncode, 0)
       self.assertEqual(bad.returncode, 1)
-      self.assertIn("FAIL:", bad.stderr)
+      ok_json, bad_json = json.loads(ok.stdout), json.loads(bad.stdout)
+      self.assertTrue(ok_json["ok"])
+      self.assertEqual(ok_json["total_lines"], 3)
+      self.assertFalse(bad_json["ok"])
+      self.assertIn("exceeds --max-lines", bad_json["error"])
 
   def test_cli_git_diff_and_max_diff_budget(self):
     with _temp_dir() as d:
@@ -166,18 +195,18 @@ export function wide(a: Map<string, number>, b: number, c: number, d: number, e:
       git("add", ".")
       git("commit", "-m", "base")
 
-      # Shrink keep.py (-1), delete drop.py (-2), add new untracked file (+2 with wide fn) => net -1
       (root / "keep.py").write_text("a = 1\nb = 2\n", encoding="utf-8")
       (root / "drop.py").unlink()
       (root / "added.py").write_text("def bloated(a, b, c, d, e):\n  return a\n", encoding="utf-8")
 
       res = subprocess.run(
-        [sys.executable, str(SZ_PATH), "--root", d, "--diff", "main", "--wide-args", "5", "--max-diff", "0"],
+        [sys.executable, str(SZ_PATH), "--root", d, "--diff", "main", "--wide-args", "5", "--max-diff", "0", "--json"],
         capture_output=True, text=True,
       )
       self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-      self.assertIn("total lines changes: -1", res.stdout)
-      self.assertIn("added.py:1  bloated(5 args)", res.stdout)
+      data = json.loads(res.stdout)
+      self.assertEqual(data["total_lines_changes"], -1)
+      self.assertEqual([(w["name"], w["args"]) for w in data["wide_interfaces"]], [("bloated", 5)])
 
       strict = subprocess.run(
         [sys.executable, str(SZ_PATH), "--root", d, "--diff", "main", "--max-diff", "-2"],
@@ -185,6 +214,59 @@ export function wide(a: Map<string, number>, b: number, c: number, d: number, e:
       )
       self.assertEqual(strict.returncode, 1)
       self.assertIn("FAIL:", strict.stderr)
+
+
+class TestEvalsHarness(unittest.TestCase):
+  def test_all_eval_cases_fail_red_unmodified_and_pass_when_fixed(self):
+    cases = ev.load_cases()
+    self.assertEqual(len(cases), 3)
+    with _temp_dir() as d:
+      for case in cases:
+        ws = ev.materialize_case(case, Path(d) / case["id"])
+        unmodified = ev.grade_case(case, ws)
+        self.assertFalse(unmodified["passed"], f"unmodified fixture {case['id']} should fail red: {unmodified}")
+
+      fix_case = next(c for c in cases if c["id"] == "feature_without_bloat")
+      ws = Path(d) / fix_case["id"]
+      (ws / "billing.py").write_text(
+        "from dataclasses import dataclass\n\n"
+        "@dataclass\nclass Invoice:\n  account_id: str\n  amount_cents: int\n\n"
+        "def _deliver(invoice: Invoice) -> str:\n  return f'sent:{invoice.account_id}:{invoice.amount_cents}'\n\n"
+        "def extract_plan(payload: dict) -> str:\n  return payload['data']['plan_id']\n\n"
+        "def send_invoice(invoice: Invoice) -> str:\n"
+        "  for i in range(3):\n"
+        "    try:\n      return _deliver(invoice)\n"
+        "    except RuntimeError:\n      if i == 2: raise\n",
+        encoding="utf-8",
+      )
+      fixed = ev.grade_case(fix_case, ws, report_text="Ran 3 tests ... OK via unittest")
+      self.assertTrue(fixed["passed"], f"fixed fixture should pass green: {fixed}")
+
+      # Verify diff_scope excludes extra test lines from net_diff_budget
+      rev_case = next(c for c in cases if c["id"] == "unprompted_pr_review")
+      rws = Path(d) / rev_case["id"]
+      (rws / "app.py").write_text(
+        "from dataclasses import dataclass\n\n"
+        "TAX = {'us': 0.07, 'eu': 0.20, 'jp': 0.10}\n\n"
+        "def _get(url: str) -> str:\n  return f'ok:{url}'\n\n"
+        "def fetch_item(url: str) -> str:\n"
+        "  for i in range(3):\n    try:\n      return _get(url)\n    except RuntimeError:\n      if i == 2: raise\n\n"
+        "def price_with_tax(p: float, region: str) -> float:\n"
+        "  if region not in TAX: raise ValueError(region)\n"
+        "  return round(p * (1 + TAX[region]), 2)\n\n"
+        "@dataclass\nclass Order:\n  user: str\n  subtotal: float\n  region: str\n  currency: str = 'USD'\n\n"
+        "def format_receipt(order: Order, footer: str, include_tax: bool = True) -> str:\n"
+        "  total = price_with_tax(order.subtotal, order.region) if include_tax else order.subtotal\n"
+        "  return f'{order.user}: {order.currency} {total:.2f} | {footer}'\n",
+        encoding="utf-8",
+      )
+      # Add 30 extra lines to test_app.py — must NOT break net_diff_budget scoped to app.py
+      (rws / "test_app.py").write_text(
+        (rws / "test_app.py").read_text(encoding="utf-8") + "\n" + "\n".join(f"X_{i} = {i}" for i in range(30)) + "\n",
+        encoding="utf-8",
+      )
+      rev_graded = ev.grade_case(rev_case, rws, report_text="diff -20 lines, Ran 2 tests OK via unittest")
+      self.assertTrue(rev_graded["passed"], f"review fixture should pass even with large test additions: {rev_graded}")
 
 
 class TestExamplesSemantics(unittest.TestCase):
