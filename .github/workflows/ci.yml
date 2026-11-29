@@ -20,15 +20,10 @@ jobs:
       - name: Run unittest suite
         run: python3 -m unittest discover -s tests -v
 
-      - name: Enforce skill LOC and wide-interface gate
-        run: python3 skills/geohot-guidelines/scripts/sz.py --root skills --max-lines 260 --wide-args 5
-
-      - name: Report PR effective LOC diff
-        if: github.event_name == 'pull_request'
-        run: |
-          {
-            echo "### Effective LOC & Wide-Interface Diff"
-            echo '```'
-            python3 skills/geohot-guidelines/scripts/sz.py --root . --diff "origin/${GITHUB_BASE_REF}" --wide-args 5
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Dogfood geohot complexity action on skills/
+        uses: ./
+        with:
+          root: skills
+          max-lines: "260"
+          wide-args: "5"
+          fail-on-wide: "true"

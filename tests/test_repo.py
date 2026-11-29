@@ -59,7 +59,17 @@ class TestRepoInvariants(unittest.TestCase):
 
     ci_text = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     self.assertIn("unittest discover -s tests", ci_text)
-    self.assertIn("sz.py --root skills --max-lines 260 --wide-args 5", ci_text)
+    self.assertIn("uses: ./", ci_text)
+    self.assertIn('max-lines: "260"', ci_text)
+
+    action_text = (REPO_ROOT / "action.yml").read_text(encoding="utf-8")
+    self.assertIn('using: "composite"', action_text)
+    self.assertIn("skills/geohot-guidelines/scripts/sz.py", action_text)
+
+    precommit_text = (REPO_ROOT / ".pre-commit-hooks.yaml").read_text(encoding="utf-8")
+    self.assertIn("id: geohot-sz-staged", precommit_text)
+    self.assertIn("language: script", precommit_text)
+    self.assertIn("skills/geohot-guidelines/scripts/sz.py", precommit_text)
 
     self.assertLessEqual(len(skill_text.splitlines()), 100)
     self.assertLessEqual(len((REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8").splitlines()), 15)
@@ -84,11 +94,38 @@ class TestRepoInvariants(unittest.TestCase):
           self.assertIn(node.module.split(".")[0], stdlib)
 
     res = subprocess.run(
-      [sys.executable, str(SZ_PATH), "--root", str(REPO_ROOT / "skills"), "--max-lines", "260", "--wide-args", "5"],
+      [sys.executable, str(SZ_PATH), "--root", str(REPO_ROOT / "skills"), "--max-lines", "260", "--wide-args", "5", "--fail-on-wide"],
       capture_output=True, text=True, check=False,
     )
     self.assertEqual(res.returncode, 0, f"sz.py self-check failed:\n{res.stdout}\n{res.stderr}")
     self.assertIn("wide interfaces (>= 5 args): 0", res.stdout)
+
+  def test_action_yml_shell_executes_pass_and_propagates_failure(self):
+    action_text = (REPO_ROOT / "action.yml").read_text(encoding="utf-8")
+    m = re.search(r"run: \|\n(.*)\Z", action_text, re.DOTALL)
+    self.assertIsNotNone(m)
+    script = "\n".join(ln[8:] if ln.startswith("        ") else ln for ln in m.group(1).splitlines())
+    with _temp_dir() as d:
+      summary = Path(d) / "summary.md"
+      base_env = {
+        "PATH": "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin",
+        "SZ_SCRIPT": str(SZ_PATH),
+        "INPUT_ROOT": str(REPO_ROOT / "skills"),
+        "INPUT_MAX_LINES": "260",
+        "INPUT_MAX_DIFF": "",
+        "INPUT_WIDE_ARGS": "5",
+        "INPUT_FAIL_ON_WIDE": "true",
+        "INPUT_EXCLUDE": "",
+        "INPUT_BASE_REF": "",
+        "GITHUB_STEP_SUMMARY": str(summary),
+      }
+      ok = subprocess.run(["bash", "-c", script], env=base_env, capture_output=True, text=True)
+      self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+      self.assertIn("Effective LOC Baseline", summary.read_text(encoding="utf-8"))
+
+      bad_env = {**base_env, "INPUT_MAX_LINES": "5"}
+      bad = subprocess.run(["bash", "-c", script], env=bad_env, capture_output=True, text=True)
+      self.assertEqual(bad.returncode, 1, "action.yml must propagate non-zero exit code on budget breach")
 
 
 class TestSzCounter(unittest.TestCase):
@@ -146,7 +183,10 @@ def free_wide(a, b, c, d, e, **kwargs):
 
     ts_src = """
 export function ok(a: Map<string, number>, b: number, c: number, d: number) { return b; }
+export function Card({ title, body, footer, icon, variant }: CardProps) { return title; }
 export function wide(a: Map<string, number>, b: number, c: number, d: number, e: number) { return e; }
+// sz: ignore-wide (external SDK callback)
+export function sdkCallback(a: number, b: number, c: number, d: number, e: number) { return a; }
 export class Mailer {
   async send(to: string, subj: string, body: string, cc: string, retries: number): Promise<void> {
     if (to && subj && body && cc && retries) {
@@ -157,6 +197,9 @@ export class Mailer {
 """
     ts_wide = sz.find_wide_functions("m.ts", ".ts", ts_src, 5)
     self.assertEqual([(fn, n) for _, _, fn, n, _ in ts_wide], [("wide", 5), ("send", 5)])
+
+    py_exempt = "# sz: ignore-wide\ndef cb(a, b, c, d, e):\n  return a\n"
+    self.assertEqual(sz.find_wide_functions("cb.py", ".py", py_exempt, 5), [])
 
     go_src = """
 func ok(a, b, c, d int) int { return a }
@@ -214,6 +257,51 @@ func (s *Server) Handle(a, b, c, d, e int) error { return nil }
       )
       self.assertEqual(strict.returncode, 1)
       self.assertIn("FAIL:", strict.stderr)
+
+  def test_diff_ratchet_and_staged_isolation(self):
+    with _temp_dir() as d:
+      root = Path(d)
+      git = lambda *args: subprocess.run(["git", *args], cwd=d, capture_output=True, text=True, check=True)
+      git("init", "-b", "main")
+      git("config", "user.email", "test@example.com")
+      git("config", "user.name", "Tester")
+
+      (root / "legacy.py").write_text("def old_wide(a, b, c, d, e):\n  return a\n\ndef helper(x):\n  return x\n", encoding="utf-8")
+      git("add", ".")
+      git("commit", "-m", "base")
+
+      # Touching helper() must NOT fail on untouched legacy old_wide()
+      (root / "legacy.py").write_text("def old_wide(a, b, c, d, e):\n  return a\n\ndef helper(x):\n  return x + 1\n", encoding="utf-8")
+      git("add", "legacy.py")
+      # Add an unstaged wide function in working tree — --staged must ignore it
+      (root / "legacy.py").write_text(
+        "def old_wide(a, b, c, d, e):\n  return a\n\ndef helper(x):\n  return x + 1\n\ndef draft_wide(a, b, c, d, e):\n  return a\n",
+        encoding="utf-8",
+      )
+      staged_ok = subprocess.run(
+        [sys.executable, str(SZ_PATH), "--root", d, "--staged", "--wide-args", "5", "--fail-on-wide", "--json"],
+        capture_output=True, text=True,
+      )
+      self.assertEqual(staged_ok.returncode, 0, staged_ok.stdout + staged_ok.stderr)
+      self.assertEqual(json.loads(staged_ok.stdout)["wide_interfaces"], [])
+
+      # Working-tree diff catches draft_wide, and staging it makes --staged fail too
+      wt_bad = subprocess.run(
+        [sys.executable, str(SZ_PATH), "--root", d, "--diff", "main", "--wide-args", "5", "--fail-on-wide", "--json"],
+        capture_output=True, text=True,
+      )
+      self.assertEqual(wt_bad.returncode, 1)
+      self.assertEqual([w["name"] for w in json.loads(wt_bad.stdout)["wide_interfaces"]], ["draft_wide"])
+
+      # Widening old_wide from 5 -> 6 args must also trip the ratchet
+      (root / "legacy.py").write_text("def old_wide(a, b, c, d, e, f):\n  return a\n", encoding="utf-8")
+      git("add", "legacy.py")
+      widened = subprocess.run(
+        [sys.executable, str(SZ_PATH), "--root", d, "--staged", "--wide-args", "5", "--fail-on-wide", "--json"],
+        capture_output=True, text=True,
+      )
+      self.assertEqual(widened.returncode, 1)
+      self.assertEqual([(w["name"], w["args"]) for w in json.loads(widened.stdout)["wide_interfaces"]], [("old_wide", 6)])
 
 
 class TestEvalsHarness(unittest.TestCase):

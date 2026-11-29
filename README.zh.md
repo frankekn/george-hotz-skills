@@ -50,59 +50,69 @@
 ```
 skills/geohot-guidelines/
   SKILL.md                 # 两条可执行工作流 + 强制输出契约
-  scripts/sz.py            # 零依赖有效行数、token 密度、git diff 预算与宽接口扫描器（支持 --json）
-  references/gates.md      # 源自 tinygrad 与 custom_mec_public 的 5 种机械闸门模板（含 Python + TS/JS）
+  scripts/sz.py            # 零依赖有效行数、token 密度、git diff/staged 棘轮与宽接口扫描器（--json）
+  references/gates.md      # 6 种闸门模板（CI、pre-commit、选配 hook、Python + TS/JS AST 边界）
   references/examples.md   # 经测试验证语义等价的重构前后对照案例
+action.yml                 # 可复用 Composite GitHub Action（5 行接入 CI）
+.pre-commit-hooks.yaml     # 仅校验 staged 代码的宽接口棘轮 hook（~50ms，非代码提交 0ms 跳过）
 evals/
-  cases.json               # 覆盖 Mode A 与 Mode B 的 3 组基准任务
-  run_eval.py              # 零依赖场景生成器、确定性评分器与可插拔 A/B 对比运行器
+  cases.json               # 3 组零剧透基准任务（覆盖 Mode A 与 Mode B）
+  run_eval.py              # 零依赖场景生成器、确定性评分器与并行 A/B 对比运行器（--workers）
 .cursor/rules/
   geohot-guidelines.mdc    # 面向 Cursor 的精简操作型检查规则
 .claude-plugin/            # Claude Code 插件与市场清单
-.github/workflows/ci.yml   # 在 push 与 PR 上自动执行 unittest 与 sz.py 预算闸门
+.github/workflows/ci.yml   # 在 push 与 PR 上跑 unittest 并自吃 ./ action.yml
 AGENTS.md                  # 本仓库自身的 4 行操作型 AGENTS.md 活示例
-tests/test_repo.py         # 零依赖 unittest，自检 sz.py、链接、清单同步、evals 与示例语义
+tests/test_repo.py         # 零依赖 unittest，自检 sz.py、action.yml、清单同步、evals 与示例语义
 ```
 
 ---
 
-## 安装
+## 集成到你的项目（对日常开发零拖慢）
 
-请安装完整的 `skills/geohot-guidelines/` 目录，确保 `scripts/sz.py` 与 `references/` 与 `SKILL.md` 一同就位。
+将闸门挂在**交付边界**（CI 与 `pre-commit`），而不是每次编辑或纯问答都强制跑 hook —— 避免本地延迟与重构中途触发多余 LLM 轮次。
 
-### Claude Code
+### 1. GitHub Actions（5 行接入，老项目无历史旧债噪音）
 
-在 Claude Code 中直接通过插件命令安装：
-
-```text
-/plugin marketplace add frankekn/george-hotz-skills
-/plugin install george-hotz-skills@george-hotz-skills
+```yaml
+- uses: frankekn/george-hotz-skills@main
+  with:
+    root: src
+    max-lines: "2500"       # 可选：总有效行数硬上限
+    wide-args: "5"          # PR 上仅拦新增或变宽的 >=5 参数函数
+    fail-on-wide: "true"    # 阻止新增宽接口（必要时可用 `sz: ignore-wide` 豁免）
 ```
 
-或使用 [Skills CLI](https://github.com/vercel-labs/skills) / 本地软链接安装：
+### 2. `pre-commit`（仅 staged 代码变更时触发，~50ms）
 
-```bash
-npx skills add frankekn/george-hotz-skills
-# 或手动安装：
-git clone --depth 1 https://github.com/frankekn/george-hotz-skills.git ~/.local/share/george-hotz-skills
-mkdir -p ~/.claude/skills
-ln -s ~/.local/share/george-hotz-skills/skills/geohot-guidelines ~/.claude/skills/geohot-guidelines
+添加到 `.pre-commit-config.yaml`：
+
+```yaml
+- repo: https://github.com/frankekn/george-hotz-skills
+  rev: main
+  hooks:
+    - id: geohot-sz-staged
 ```
 
-### Codex / Agent Skills
+仅检查已暂存内容（`--diff HEAD --staged --wide-args 5 --fail-on-wide`），工作区未暂存的草稿不会误报，非代码提交直接跳过。
 
-```bash
-npx skills add frankekn/george-hotz-skills
-```
+### 3. 安装编码智能体 Skill（Claude Code / Codex / Cursor）
 
-或将 `skills/geohot-guidelines/` 软链接/复制到 `~/.agents/skills/geohot-guidelines`（或 `~/.codex/skills/geohot-guidelines`）。
+请安装完整的 `skills/geohot-guidelines/` 目录以包含 `scripts/sz.py` 与 `references/`。插件**默认不启用**全局 Agent `Stop` hook；若特定仓库需要，可参考 [`references/gates.md`](skills/geohot-guidelines/references/gates.md) 中的哨兵文件 + 5ms git fast-path 选配模板。
 
-### Cursor
+- **Claude Code（插件）：**
+  ```text
+  /plugin marketplace add frankekn/george-hotz-skills
+  /plugin install george-hotz-skills@george-hotz-skills
+  ```
+- **Claude Code / Codex / Cursor（Skills CLI 或软链接）：**
+  ```bash
+  npx skills add frankekn/george-hotz-skills
+  ```
+  或克隆后将 `skills/geohot-guidelines/` 软链接到 `~/.claude/skills/`、`~/.agents/skills/`、`~/.codex/skills/` 或 `~/.cursor/skills/`。
+- **Cursor 项目规则（可选）：** 复制 [`.cursor/rules/geohot-guidelines.mdc`](.cursor/rules/geohot-guidelines.mdc) 到 `.cursor/rules/`。
 
-- **Skill（推荐）：** 运行 `npx skills add frankekn/george-hotz-skills`，或将 `skills/geohot-guidelines/` 软链接到 `~/.cursor/skills/geohot-guidelines`。
-- **项目规则：** 将 [`.cursor/rules/geohot-guidelines.mdc`](.cursor/rules/geohot-guidelines.mdc) 复制到目标项目的 `.cursor/rules/`。
-
-### 独立运行 `sz.py` CLI
+### 4. 独立运行 `sz.py` CLI
 
 ```bash
 # 统计有效代码行数、token 密度与 >=5 参数函数（加 --json 输出结构化 JSON）
@@ -111,32 +121,37 @@ python3 skills/geohot-guidelines/scripts/sz.py --root src --wide-args 5 --json
 # 在 CI 中强制行数硬上限
 python3 skills/geohot-guidelines/scripts/sz.py --root src --max-lines 2500
 
-# 对比 main 分支的有效行数 diff（若净增长 > 0 则失败）
-python3 skills/geohot-guidelines/scripts/sz.py --root src --diff main --wide-args 5 --max-diff 0
+# 对比 main 分支（棘轮模式：仅拦新增或变宽的 >=5 参数函数）
+python3 skills/geohot-guidelines/scripts/sz.py --root src --diff main --wide-args 5 --fail-on-wide
+
+# 提交前仅校验 staged 变更
+python3 skills/geohot-guidelines/scripts/sz.py --staged --wide-args 5 --fail-on-wide
 ```
 
-支持 `.py`、`.c`、`.h`、`.cc`、`.cpp`、`.hpp`、`.js`、`.jsx`、`.ts`、`.tsx`、`.mjs`、`.cjs`、`.go`、`.rs`，无任何第三方依赖。
+支持 `.py`、`.c`、`.h`、`.cc`、`.cpp`、`.hpp`、`.js`、`.jsx`、`.ts`、`.tsx`、`.mjs`、`.cjs`、`.go`、`.rs`，无第三方依赖。外部回调强制签名可在签名行或前一行加 `sz: ignore-wide` 豁免。
 
 ---
 
-## 验证与 A/B 基准评测
+## 隔离 A/B 实测数据与本地验证
 
-本仓库在本地与 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 中用自身规则约束自己：
+在隔离环境的 `codex exec`（`gpt-6.2-astra`，停用 user config、hooks、plugins 与全局 `AGENTS.md`）上对 [`evals/cases.json`](evals/cases.json) 3 组零剧透任务实测结果：
+
+| 任务 | Baseline（无 skill） | Treatment（加载 skill） | `sz.py` 运行次数（B / T） | 关键实测差异 |
+|---|---:|---:|---:|---|
+| `unprompted_pr_review`（Mode B） | 5/5 PASS | 5/5 PASS | 0 / 18 | 两侧皆清理反模式；Treatment 对 `app.py` 精简更多（`-15` vs `-12` 有效行）。 |
+| `improve_agent_workflow`（Mode A） | **4/8 FAIL** | **8/8 PASS** | 0 / 25 | Baseline 将 `AGENTS.md` 拉长至 19 行散文并另建 Makefile；Treatment 将其砍成 4 行并把边界与行数闸门整合进 `unittest`。 |
+| `feature_without_bloat`（Mode B） | **3/6 FAIL** | **6/6 PASS** | 0 / 18 | Baseline 保留 2 个单调用方 wrapper 与死分支（`billing.py` 26 行、`+9`、3 个类）；Treatment 在新增 `send_invoice` 同时做到 `-1` 负 diff（16 行、1 个类）。 |
+| **合计** | **12/19（1/3 PASS）** | **19/19（3/3 PASS）** | **0 / 61** | |
+
+本地复现：
 
 ```bash
+# 自检测试与 LOC 闸门
 python3 -m unittest discover -s tests -v
-python3 skills/geohot-guidelines/scripts/sz.py --root skills --max-lines 260 --wide-args 5
-```
+python3 skills/geohot-guidelines/scripts/sz.py --root skills --max-lines 260 --wide-args 5 --fail-on-wide
 
-使用任意本地编码智能体 CLI 跑 A/B 行为对比（无 skill 基线 vs 加载 skill）：
-
-```bash
-# 查看基准任务或导出干净的临时测试仓库
-python3 evals/run_eval.py --list
-python3 evals/run_eval.py --materialize ~/.local/state/geohot-eval-fixtures
-
-# 接入任意 CLI 智能体跑隔离 A/B 对比（自动替换 {prompt_file} 与 {cwd}）
-python3 evals/run_eval.py --runner 'codex exec --ephemeral --ignore-user-config --ignore-rules -c features.hooks=false -c project_doc_max_bytes=0 -s workspace-write -C {cwd} - < {prompt_file}'
+# 跑隔离 A/B 对比（--workers 3 并行执行）
+python3 evals/run_eval.py --workers 3 --runner 'codex exec --ephemeral --ignore-user-config --ignore-rules -c features.hooks=false -c features.plugins=false -c skills.include_instructions=false -c project_doc_max_bytes=0 -s workspace-write -C {cwd} - < {prompt_file}'
 ```
 
 ---

@@ -1,0 +1,8 @@
+- id: geohot-sz-staged
+  name: geohot complexity & wide-interface ratchet (staged)
+  description: Check staged code changes for new/widened >=5-arg functions (~50ms; runs only when code files are staged).
+  entry: skills/geohot-guidelines/scripts/sz.py
+  language: script
+  args: ["--diff", "HEAD", "--staged", "--wide-args", "5", "--fail-on-wide"]
+  pass_filenames: false
+  types_or: [python, javascript, ts, tsx, jsx, go, rust, c, c++]

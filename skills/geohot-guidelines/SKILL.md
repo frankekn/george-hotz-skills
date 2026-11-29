@@ -17,8 +17,11 @@ Run the bundled counter (zero external dependencies), where `<skill_dir>` is the
 
 ```bash
 python3 <skill_dir>/scripts/sz.py --root <src_dir> --wide-args 5
-python3 <skill_dir>/scripts/sz.py --diff <base_ref> --wide-args 5
+python3 <skill_dir>/scripts/sz.py --diff <base_ref> --wide-args 5 --fail-on-wide
+python3 <skill_dir>/scripts/sz.py --staged --wide-args 5 --fail-on-wide
 ```
+
+In `--diff` / `--staged` mode, `--wide-args` ratchets to **new or widened** functions only so legacy code does not flood the diff. Mark unavoidable external callback signatures with `sz: ignore-wide` on the signature or preceding line.
 
 If `<skill_dir>/scripts/sz.py` is not present (single-file install), fall back to `git diff --stat <base_ref>` plus a quick AST/grep scan for functions with `>= 5` parameters.
 

@@ -1,0 +1,85 @@
+name: "Geohot Complexity & Wide-Interface Gate"
+description: "Zero-dependency effective LOC budget, PR diff report, and new wide-interface ratchet for CI."
+
+inputs:
+  root:
+    description: "File or directory to measure (default: .)"
+    required: false
+    default: "."
+  max-lines:
+    description: "Optional hard ceiling on total effective lines under root"
+    required: false
+    default: ""
+  max-diff:
+    description: "Optional hard ceiling on net effective line changes in PRs (e.g. 0)"
+    required: false
+    default: ""
+  wide-args:
+    description: "Flag functions with >= N parameters (empty to disable)"
+    required: false
+    default: "5"
+  fail-on-wide:
+    description: "Fail CI when flagged wide interfaces are found (ratcheted to new/widened on PRs)"
+    required: false
+    default: "false"
+  exclude:
+    description: "Comma-separated extra directory names to exclude"
+    required: false
+    default: ""
+  base-ref:
+    description: "Git ref to diff against (auto-uses origin/<base_ref> on pull_request events)"
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run geohot sz.py gates
+      shell: bash
+      env:
+        SZ_SCRIPT: ${{ github.action_path }}/skills/geohot-guidelines/scripts/sz.py
+        INPUT_ROOT: ${{ inputs.root }}
+        INPUT_MAX_LINES: ${{ inputs.max-lines }}
+        INPUT_MAX_DIFF: ${{ inputs.max-diff }}
+        INPUT_WIDE_ARGS: ${{ inputs.wide-args }}
+        INPUT_FAIL_ON_WIDE: ${{ inputs.fail-on-wide }}
+        INPUT_EXCLUDE: ${{ inputs.exclude }}
+        INPUT_BASE_REF: ${{ inputs.base-ref }}
+      run: |
+        set -euo pipefail
+        common=(--root "$INPUT_ROOT")
+        [ -n "$INPUT_EXCLUDE" ] && common+=(--exclude "$INPUT_EXCLUDE")
+        [ -n "$INPUT_WIDE_ARGS" ] && common+=(--wide-args "$INPUT_WIDE_ARGS")
+
+        base="$INPUT_BASE_REF"
+        if [ -z "$base" ] && [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ] && [ -n "${GITHUB_BASE_REF:-}" ]; then
+          base="origin/${GITHUB_BASE_REF}"
+        fi
+
+        status=0
+        if [ -n "$base" ]; then
+          diff_args=("${common[@]}" --diff "$base")
+          [ -n "$INPUT_MAX_DIFF" ] && diff_args+=(--max-diff "$INPUT_MAX_DIFF")
+          [ "$INPUT_FAIL_ON_WIDE" = "true" ] && diff_args+=(--fail-on-wide)
+          out="$(python3 "$SZ_SCRIPT" "${diff_args[@]}")" || status=$?
+          {
+            echo "### Effective LOC & Wide-Interface Diff (\`$INPUT_ROOT\` vs \`$base\`)"
+            echo '```'
+            printf '%s\n' "$out"
+            echo '```'
+          } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+        fi
+
+        if [ -n "$INPUT_MAX_LINES" ] || [ -z "$base" ]; then
+          scan_args=("${common[@]}")
+          [ -n "$INPUT_MAX_LINES" ] && scan_args+=(--max-lines "$INPUT_MAX_LINES")
+          [ -z "$base" ] && [ "$INPUT_FAIL_ON_WIDE" = "true" ] && scan_args+=(--fail-on-wide)
+          out="$(python3 "$SZ_SCRIPT" "${scan_args[@]}")" || status=$?
+          {
+            echo "### Effective LOC Baseline (\`$INPUT_ROOT\`)"
+            echo '```'
+            printf '%s\n' "$out"
+            echo '```'
+          } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+        fi
+        exit "$status"

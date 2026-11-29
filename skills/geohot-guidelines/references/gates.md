@@ -147,3 +147,25 @@ For Go/Rust, enforce the same boundary with the ecosystem's own fast check (e.g.
 - Delete coding-philosophy paragraphs ("write clean code", "prefer simplicity"). Put those invariants in gates #1-#4.
 - Delete formatting rules already enforced by `ruff` / `prettier` / `gofmt` / `rustfmt`.
 - Keep every remaining line testable or directly tied to a real command, file, or failure.
+
+---
+
+## 6. Low-Overhead Delivery Hooks (CI, `pre-commit`, and Opt-In Agent Hook)
+
+**Prefer delivery boundaries over per-edit hooks:** running a gate on every edit or pure Q&A turn wastes latency and risks forcing extra LLM turns mid-refactor.
+
+1. **CI (zero local overhead):** add `uses: frankekn/george-hotz-skills@main` to GitHub Actions (ratchets new/widened wide interfaces on PRs and enforces optional `--max-lines` / `--max-diff`).
+2. **`pre-commit` (~50ms only when code is staged):**
+   ```yaml
+   - repo: https://github.com/frankekn/george-hotz-skills
+     rev: main
+     hooks:
+       - id: geohot-sz-staged
+   ```
+3. **Opt-in Agent `Stop` hook (never enable globally):** if a specific repo wants an advisory agent hook, guard it with a repo sentinel + ~5ms git fast-path so untouched turns never even start Python:
+   ```bash
+   #!/usr/bin/env bash
+   [ -f .geohot-gate ] || exit 0
+   git diff --quiet -- '*.py' '*.ts' '*.tsx' '*.js' '*.jsx' '*.go' '*.rs' '*.c' '*.h' && exit 0
+   python3 /path/to/sz.py --diff HEAD --wide-args 5 --fail-on-wide || true  # advisory; drop '|| true' to block
+   ```

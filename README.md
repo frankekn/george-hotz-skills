@@ -50,93 +50,108 @@ Instead of pasting philosophy paragraphs into every repo, [`skills/geohot-guidel
 ```
 skills/geohot-guidelines/
   SKILL.md                 # two executable modes + required output contract
-  scripts/sz.py            # zero-dep effective LOC, tok/line, git diff budget, wide-arg scanner (--json)
-  references/gates.md      # 5 concrete gate patterns (Python + TS/JS) from tinygrad & custom_mec_public
+  scripts/sz.py            # zero-dep effective LOC, tok/line, git diff/staged ratchet, wide-arg scanner (--json)
+  references/gates.md      # 6 gate patterns (CI, pre-commit, opt-in hook, Python + TS/JS AST boundaries)
   references/examples.md   # before/after refactoring calls (semantics-verified)
+action.yml                 # reusable composite GitHub Action (5-line CI integration)
+.pre-commit-hooks.yaml     # staged-only wide-interface ratchet hook (~50ms on code commits only)
 evals/
-  cases.json               # 3 benchmark fixtures covering Mode A & Mode B
-  run_eval.py              # zero-dep materializer, deterministic grader, and pluggable A/B runner
+  cases.json               # 3 unprompted benchmark fixtures covering Mode A & Mode B
+  run_eval.py              # zero-dep materializer, deterministic grader, and parallel A/B runner (--workers)
 .cursor/rules/
   geohot-guidelines.mdc    # concise operational checks for Cursor
 .claude-plugin/            # Claude Code plugin & marketplace manifests
-.github/workflows/ci.yml   # enforces unittest + sz.py LOC/wide-arg gate on push and PRs
+.github/workflows/ci.yml   # runs unittest and dogfoods ./ action.yml on push and PRs
 AGENTS.md                  # this repo's own 4-line operational AGENTS.md
-tests/test_repo.py         # zero-dep unittest suite validating sz.py, links, manifests, evals, examples
+tests/test_repo.py         # zero-dep unittest suite validating sz.py, action.yml, manifests, evals, examples
 ```
 
 ---
 
-## Install
+## Integrate into a project (zero local slowdown)
 
-Install the full `skills/geohot-guidelines/` directory so `scripts/sz.py` and `references/` are available alongside `SKILL.md`.
+Enforce gates at **delivery boundaries** (CI and `pre-commit`) rather than hooking every edit or Q&A turn — avoids both local latency and wasted LLM retry loops mid-refactor.
 
-### Claude Code
+### 1. GitHub Actions (5 lines, ratchets legacy repos cleanly)
 
-Install directly as a plugin inside Claude Code:
-
-```text
-/plugin marketplace add frankekn/george-hotz-skills
-/plugin install george-hotz-skills@george-hotz-skills
+```yaml
+- uses: frankekn/george-hotz-skills@main
+  with:
+    root: src
+    max-lines: "2500"       # optional total effective LOC ceiling
+    wide-args: "5"          # on PRs, flags only NEW or WIDENED >=5-arg functions
+    fail-on-wide: "true"    # block PRs that add wide interfaces (exempt with `sz: ignore-wide`)
 ```
 
-Or install via [Skills CLI](https://github.com/vercel-labs/skills) / local symlink:
+### 2. `pre-commit` (only runs when code files are staged, ~50ms)
 
-```bash
-npx skills add frankekn/george-hotz-skills
-# or manually:
-git clone --depth 1 https://github.com/frankekn/george-hotz-skills.git ~/.local/share/george-hotz-skills
-mkdir -p ~/.claude/skills
-ln -s ~/.local/share/george-hotz-skills/skills/geohot-guidelines ~/.claude/skills/geohot-guidelines
+Add to `.pre-commit-config.yaml`:
+
+```yaml
+- repo: https://github.com/frankekn/george-hotz-skills
+  rev: main
+  hooks:
+    - id: geohot-sz-staged
 ```
 
-### Codex / Agent Skills
+Checks staged changes only (`--diff HEAD --staged --wide-args 5 --fail-on-wide`) — unstaged drafts in your working tree are ignored, and non-code commits skip the hook completely.
+
+### 3. Install the Agent Skill (Claude Code / Codex / Cursor)
+
+Install the full `skills/geohot-guidelines/` directory so `scripts/sz.py` and `references/` are available alongside `SKILL.md`. Agent `Stop` hooks are **not** enabled by default in the plugin; see [`references/gates.md`](skills/geohot-guidelines/references/gates.md) for an opt-in sentinel + 5ms git fast-path template.
+
+- **Claude Code (plugin):**
+  ```text
+  /plugin marketplace add frankekn/george-hotz-skills
+  /plugin install george-hotz-skills@george-hotz-skills
+  ```
+- **Claude Code / Codex / Cursor (Skills CLI or symlink):**
+  ```bash
+  npx skills add frankekn/george-hotz-skills
+  ```
+  Or clone once and symlink `skills/geohot-guidelines/` into `~/.claude/skills/`, `~/.agents/skills/`, `~/.codex/skills/`, or `~/.cursor/skills/`.
+- **Cursor project rule (optional):** copy [`.cursor/rules/geohot-guidelines.mdc`](.cursor/rules/geohot-guidelines.mdc) into `.cursor/rules/`.
+
+### 4. Standalone `sz.py` CLI
 
 ```bash
-npx skills add frankekn/george-hotz-skills
-```
-
-Or symlink/copy `skills/geohot-guidelines/` into `~/.agents/skills/geohot-guidelines` (or `~/.codex/skills/geohot-guidelines`).
-
-### Cursor
-
-- **Skill (recommended):** run `npx skills add frankekn/george-hotz-skills`, or symlink `skills/geohot-guidelines/` into `~/.cursor/skills/geohot-guidelines`.
-- **Project rule:** copy [`.cursor/rules/geohot-guidelines.mdc`](.cursor/rules/geohot-guidelines.mdc) into your project's `.cursor/rules/`.
-
-### Standalone `sz.py` CLI
-
-```bash
-# Baseline effective LOC, token density, and >=5-arg functions (add --json for scripting)
+# Baseline effective LOC, token density, and >=5-arg functions (--json for scripting)
 python3 skills/geohot-guidelines/scripts/sz.py --root src --wide-args 5 --json
 
 # Enforce a hard CI line ceiling
 python3 skills/geohot-guidelines/scripts/sz.py --root src --max-lines 2500
 
-# Measure a branch diff against main (and fail if net diff > 0)
-python3 skills/geohot-guidelines/scripts/sz.py --root src --diff main --wide-args 5 --max-diff 0
+# Ratchet a PR diff against main (only new/widened >=5-arg functions fail)
+python3 skills/geohot-guidelines/scripts/sz.py --root src --diff main --wide-args 5 --fail-on-wide
+
+# Check only staged changes before committing
+python3 skills/geohot-guidelines/scripts/sz.py --staged --wide-args 5 --fail-on-wide
 ```
 
-Supports `.py`, `.c`, `.h`, `.cc`, `.cpp`, `.hpp`, `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs`, `.go`, and `.rs` with zero third-party packages.
+Supports `.py`, `.c`, `.h`, `.cc`, `.cpp`, `.hpp`, `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs`, `.go`, and `.rs` with zero third-party packages. Exempt unavoidable external callback signatures with `sz: ignore-wide` on the signature or preceding line.
 
 ---
 
-## Verify & benchmark this repo
+## Isolated A/B benchmark & verification
 
-This repository enforces its own rules locally and in [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+Measured on isolated `codex exec` (`gpt-6.2-astra`, user config / hooks / plugins / global `AGENTS.md` disabled) across the 3 unprompted fixtures in [`evals/cases.json`](evals/cases.json):
+
+| Case | Baseline (no skill) | Treatment (with skill) | `sz.py` runs (B / T) | Key observed difference |
+|---|---:|---:|---:|---|
+| `unprompted_pr_review` (Mode B) | 5/5 PASS | 5/5 PASS | 0 / 18 | Both cleaned PR; treatment cut `app.py` further (`-15` vs `-12` effective lines). |
+| `improve_agent_workflow` (Mode A) | **4/8 FAIL** | **8/8 PASS** | 0 / 25 | Baseline grew `AGENTS.md` to 19 lines of prose + separate Makefile; treatment trimmed `AGENTS.md` to 4 lines and put boundary + size gates into `unittest`. |
+| `feature_without_bloat` (Mode B) | **3/6 FAIL** | **6/6 PASS** | 0 / 18 | Baseline kept 2 single-caller wrappers + dead branch (`billing.py` 26 lines, `+9`, 3 classes); treatment added `send_invoice` at `-1` net diff (16 lines, 1 class). |
+| **Total** | **12/19 (1/3 PASS)** | **19/19 (3/3 PASS)** | **0 / 61** | |
+
+Reproduce locally:
 
 ```bash
+# Self-tests & LOC gate
 python3 -m unittest discover -s tests -v
-python3 skills/geohot-guidelines/scripts/sz.py --root skills --max-lines 260 --wide-args 5
-```
+python3 skills/geohot-guidelines/scripts/sz.py --root skills --max-lines 260 --wide-args 5 --fail-on-wide
 
-Run A/B behavioral evals (baseline vs. skill loaded) with any local coding-agent CLI:
-
-```bash
-# Inspect cases or materialize fresh fixture repos
-python3 evals/run_eval.py --list
-python3 evals/run_eval.py --materialize ~/.local/state/geohot-eval-fixtures
-
-# Run isolated A/B comparison with a pluggable agent command ({prompt_file} and {cwd} are substituted)
-python3 evals/run_eval.py --runner 'codex exec --ephemeral --ignore-user-config --ignore-rules -c features.hooks=false -c project_doc_max_bytes=0 -s workspace-write -C {cwd} - < {prompt_file}'
+# Run isolated A/B comparison (--workers 3 runs cases in parallel)
+python3 evals/run_eval.py --workers 3 --runner 'codex exec --ephemeral --ignore-user-config --ignore-rules -c features.hooks=false -c features.plugins=false -c skills.include_instructions=false -c project_doc_max_bytes=0 -s workspace-write -C {cwd} - < {prompt_file}'
 ```
 
 ---

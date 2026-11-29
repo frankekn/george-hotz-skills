@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse, ast, json, re, shutil, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -143,23 +144,32 @@ def _build_prompt(case: dict, with_skill: bool) -> str:
   return f"Follow this skill (located at {SKILL_DIR}):\n\n{skill_md}\n\n---\nTask:\n{case['prompt']}\n"
 
 
-def run_ab(cases: list[dict], runner_tpl: str, out_dir: Path) -> list[dict]:
-  rows = []
-  for case in cases:
-    row = {"case": case["id"]}
-    for variant, with_skill in (("baseline", False), ("treatment", True)):
-      ws = materialize_case(case, out_dir / variant / case["id"])
-      pdir = out_dir / "prompts"
-      pdir.mkdir(parents=True, exist_ok=True)
-      pfile = pdir / f"{variant}_{case['id']}.txt"
-      pfile.write_text(_build_prompt(case, with_skill), encoding="utf-8")
-      cmd = runner_tpl.format(cwd=str(ws), prompt_file=str(pfile))
-      res = _run(cmd, ws, shell=True)
-      report = f"{res.stdout}\n{res.stderr}"
-      (pdir / f"{variant}_{case['id']}.out").write_text(report, encoding="utf-8")
-      row[variant] = grade_case(case, ws, report)
-    rows.append(row)
-  return rows
+def _run_one(case: dict, variant: str, runner_tpl: str, out_dir: Path) -> tuple[str, str, dict]:
+  ws = materialize_case(case, out_dir / variant / case["id"])
+  pdir = out_dir / "prompts"
+  pdir.mkdir(parents=True, exist_ok=True)
+  pfile = pdir / f"{variant}_{case['id']}.txt"
+  pfile.write_text(_build_prompt(case, variant == "treatment"), encoding="utf-8")
+  res = _run(runner_tpl.format(cwd=str(ws), prompt_file=str(pfile)), ws, shell=True)
+  report = f"{res.stdout}\n{res.stderr}"
+  (pdir / f"{variant}_{case['id']}.out").write_text(report, encoding="utf-8")
+  return case["id"], variant, grade_case(case, ws, report)
+
+
+def run_ab(cases: list[dict], runner_tpl: str, out_dir: Path, workers: int = 1) -> list[dict]:
+  tasks = [(case, variant) for case in cases for variant in ("baseline", "treatment")]
+  by_case = {case["id"]: {"case": case["id"]} for case in cases}
+  if workers > 1:
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+      futs = [pool.submit(_run_one, c, v, runner_tpl, out_dir) for c, v in tasks]
+      for fut in futs:
+        cid, variant, res = fut.result()
+        by_case[cid][variant] = res
+  else:
+    for c, v in tasks:
+      cid, variant, res = _run_one(c, v, runner_tpl, out_dir)
+      by_case[cid][variant] = res
+  return [by_case[c["id"]] for c in cases]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -170,6 +180,7 @@ def main(argv: list[str] | None = None) -> int:
   ap.add_argument("--report", metavar="FILE", help="Optional agent report text file when using --grade")
   ap.add_argument("--runner", metavar="CMD", help="Run baseline vs skill A/B using command template with {cwd} and {prompt_file}")
   ap.add_argument("--out-dir", default=str(DEFAULT_STATE_DIR), help="Working directory for --runner (never /tmp)")
+  ap.add_argument("--workers", type=int, default=1, help="Parallel workers for --runner (default: 1)")
   ap.add_argument("--cases", help="Comma-separated case IDs to filter")
   args = ap.parse_args(argv)
 
@@ -198,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps(result, indent=2))
     return 0 if result["passed"] else 1
   if args.runner:
-    summary = run_ab(cases, args.runner, Path(args.out_dir))
+    summary = run_ab(cases, args.runner, Path(args.out_dir), workers=max(1, args.workers))
     print(json.dumps(summary, indent=2))
     return 0
   ap.print_help()
