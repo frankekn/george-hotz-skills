@@ -11,14 +11,15 @@ Executable patterns distilled from `tinygrad/tinygrad` and `tinygrad/custom_mec_
 **When to add:** Core modules grow steadily across PRs, or a binary/firmware/bundle has a strict size ceiling.
 
 **Pattern:**
-- Copy `scripts/sz.py` into the repo (e.g. `tools/sz.py`) or invoke it from CI.
+- Use the reusable GitHub Action (`uses: frankekn/george-hotz-skills@main`), or copy `scripts/sz.py` into the repo (e.g. `tools/sz.py`).
 - Enforce an explicit upper bound in CI slightly above the current baseline, ratcheting downward after cleanups:
   ```bash
   python3 tools/sz.py --root src --max-lines 2500
   ```
-- On PRs, print the effective diff (ignoring docstrings/comments) so bloat is visible before review:
+- On PRs or staged commits, ratchet wide interfaces (`>= 5` args) so only **new or widened** functions fail CI without choking on legacy code (exempt unavoidable external callbacks with `sz: ignore-wide`):
   ```bash
-  python3 tools/sz.py --root src --diff origin/main --wide-args 5
+  python3 tools/sz.py --root src --diff origin/main --wide-args 5 --fail-on-wide
+  python3 tools/sz.py --staged --wide-args 5 --fail-on-wide
   ```
 
 **Failure check:** Run with `--max-lines 1` and confirm exit code `1`.

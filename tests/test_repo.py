@@ -15,6 +15,7 @@ def _load_mod(name: str, path: Path):
   spec = importlib.util.spec_from_file_location(name, path)
   assert spec is not None and spec.loader is not None
   mod = importlib.util.module_from_spec(spec)
+  sys.modules[name] = mod
   spec.loader.exec_module(mod)
   return mod
 
@@ -56,6 +57,12 @@ class TestRepoInvariants(unittest.TestCase):
 
     for rel in re.findall(r"\]\(((?:references|scripts)/[^)]+)\)", skill_text):
       self.assertTrue((SKILL_DIR / rel).is_file(), f"broken SKILL.md link: {rel}")
+
+    for readme_name in ("README.md", "README.zh.md"):
+      readme_text = (REPO_ROOT / readme_name).read_text(encoding="utf-8")
+      for target in re.findall(r"\]\(([^)#]+)\)", readme_text):
+        if target.startswith(("http://", "https://", "mailto:")): continue
+        self.assertTrue((REPO_ROOT / target).exists(), f"broken link in {readme_name}: {target}")
 
     ci_text = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     self.assertIn("unittest discover -s tests", ci_text)
