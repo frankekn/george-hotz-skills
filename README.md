@@ -14,7 +14,7 @@ English | [简体中文](./README.zh.md)
 
 ## Quick Start (5-minute integration, zero local slowdown)
 
-Enforce gates at **delivery boundaries** (CI and `pre-commit`) plus on-demand agent workflows — never by blocking every edit or pure Q&A turn.
+Enforce gates at **delivery boundaries** (CI and `pre-commit`) plus on-demand agent workflows — never by blocking every edit or pure Q&A turn. If you want to test the delete-first review or complexity audit on a sample file before wiring CI or local hooks, you can [run George Hotz Coding Gates in your browser](https://socialistic.ai/en/skill/george-hotz-skills-b5e92d?utm_source=github&utm_medium=readme&utm_campaign=20261213-static-page-skill-creators&utm_content=hyperlink) directly.
 
 ### 1. GitHub Actions — 5 lines, ratchets legacy repos cleanly
 

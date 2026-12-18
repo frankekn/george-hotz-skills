@@ -14,7 +14,7 @@
 
 ## 快速集成（5 分钟接入，对日常开发零拖慢）
 
-将闸门放在**交付边界**（CI 与 `pre-commit`）搭配按需调用的智能体工作流 —— 不拦截每一次编辑或纯问答回合。
+将闸门放在**交付边界**（CI 与 `pre-commit`）搭配按需调用的智能体工作流 —— 不拦截每一次编辑或纯问答回合。如果想在接入 CI 或本地 hook 前先看实际效果，可以直接[在浏览器中运行 George Hotz Coding Gates](https://socialistic.ai/zh/skill/george-hotz-skills-b5e92d?utm_source=github&utm_medium=readme&utm_campaign=20261213-static-page-skill-creators&utm_content=hyperlink)，贴入代码或上传文件即可体验复杂度审计与先删后加审查。
 
 ### 1. GitHub Actions —— 5 行接入，老项目无历史旧债噪音
 
